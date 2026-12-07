@@ -220,3 +220,11 @@ html[data-theme=riso] body.pixel-theme #main .badge.done{background:#e1e6f5;colo
 html[data-theme=riso] body.pixel-theme :is(.avatar,.avatar.j){background:#f9dfec;color:#973465;border-color:#c797b1}
 html[data-theme=riso] body.pixel-theme #modal{border:1px solid #8991c3;border-radius:3px;box-shadow:4px 4px #2c40a733}
 html[data-theme=riso] body.pixel-theme #modal :is(.form-status,.work-detail-link){color:#5d6190}
+/* The picker is mounted inside the account dropdown. */
+.shell-header>.appearance-control{display:none}
+#account-appearance .appearance-control{z-index:auto}
+#account-appearance .appearance-toggle{width:100%;color:inherit;border:0;min-height:36px}
+#account-appearance .appearance-toggle>span{display:inline}
+#account-appearance .appearance-panel{position:static;width:100%;height:auto;margin:2px 0 6px;color:inherit;background:transparent;border-color:var(--line);box-shadow:none}
+#account-appearance .appearance-options{flex-wrap:wrap;height:auto;overflow:visible;padding:3px}
+#account-appearance .appearance-options button{height:30px}

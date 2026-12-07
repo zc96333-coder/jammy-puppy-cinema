@@ -21,7 +21,7 @@
   toggle.setAttribute('title','外观：'+themes.find(item=>item[0]===theme)[1]);
  }
  function navigate(value,replace=false){
-  const page=window.location.hash.slice(1),hash='#'+(['schedule','movie','movie/posters','posters','book','game','game/images','punishment','punishment/evidence','stats'].includes(page)?page:'schedule');
+  const page=window.location.hash.slice(1),hash='#'+(['schedule','movie','movie/posters','movie/board','posters','daily','book','game','game/images','punishment','punishment/evidence','stats'].includes(page)?page:'schedule');
   const url=(value==='original'?'/':'/pixel-schedule.html')+hash;
   if(replace&&window.location.replace)window.location.replace(url);else window.location.assign(url);
  }
@@ -110,8 +110,8 @@
  function mount(){
   const header=document.querySelector('.shell-header');if(!header)return;
   const control=document.createElement('div');control.className='appearance-control';
-  control.innerHTML='<button type="button" id="appearance-toggle" class="appearance-toggle" aria-label="切换外观" aria-expanded="false" aria-controls="appearance-panel" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18c2 0 3-1 3-2.5 0-1.3-1.5-1.8-1.5-3 0-1 .8-1.5 2-1.5h2C20 14 21 12 21 10c0-4-4-7-9-7Zm-5 7a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3Zm5-2a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3Zm5 3a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3Z" fill-rule="evenodd"/></svg><span>外观</span></button><div id="appearance-panel" class="appearance-panel" role="dialog" aria-labelledby="appearance-label" hidden><p id="appearance-label">选择外观</p><div class="appearance-options">'+themes.map(([id,name,description])=>'<button type="button" data-theme-choice="'+id+'" title="'+description+'" aria-pressed="false"><span class="appearance-preview preview-'+id+'" aria-hidden="true"><i></i><b></b></span><span>'+name+'</span><small>'+description+'</small></button>').join('')+'</div></div>';
-  header.append(control);toggle=control.querySelector('#appearance-toggle');panel=control.querySelector('#appearance-panel');sync();
+  control.innerHTML='<button type="button" id="appearance-toggle" class="appearance-toggle" aria-label="切换风格" aria-expanded="false" aria-controls="appearance-panel" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18c2 0 3-1 3-2.5 0-1.3-1.5-1.8-1.5-3 0-1 .8-1.5 2-1.5h2C20 14 21 12 21 10c0-4-4-7-9-7Zm-5 7a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3Zm5-2a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3Zm5 3a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3Z" fill-rule="evenodd"/></svg><span>风格</span></button><div id="appearance-panel" class="appearance-panel" role="dialog" aria-labelledby="appearance-label" hidden><p id="appearance-label">选择外观</p><div class="appearance-options">'+themes.map(([id,name,description])=>'<button type="button" data-theme-choice="'+id+'" title="'+description+'" aria-pressed="false"><span class="appearance-preview preview-'+id+'" aria-hidden="true"><i></i><b></b></span><span>'+name+'</span><small>'+description+'</small></button>').join('')+'</div></div>';
+  header.append(control);window.CinemaAppearance.placePicker=target=>{close(false,true);target.append(control);};toggle=control.querySelector('#appearance-toggle');panel=control.querySelector('#appearance-panel');sync();
   document.querySelector('.pixel-version a')?.addEventListener('click',event=>{
    if(event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
    event.preventDefault();select('original');

@@ -72,6 +72,8 @@ function createApplication({repository,seed,env=process.env,metadata={}}){
    if(u.pathname==='/api/events'&&method==='POST')return json(service.createEvent(b,person),201);
    if(u.pathname==='/api/chances'&&method==='POST')return json(service.grant(b,person),201);
    if(u.pathname==='/api/demands'&&method==='POST')return json(service.demand(b,person),201);
+   const redo=u.pathname.match(/^\/api\/demands\/([^/]+)\/redo$/);
+   if(redo&&method==='PATCH')return json(service.returnDemandEvidence(decodeURIComponent(redo[1]),b,person));
    const route=u.pathname.match(/^\/api\/(works|events|reviews|demands)\/([^/]+)$/);
    if(route&&method==='PATCH'){const id=decodeURIComponent(route[2]);return json(route[1]==='works'?service.updateWork(id,b,person):route[1]==='events'?service.updateEvent(id,b,person):route[1]==='reviews'?service.review(id,b,person):service.completeDemand(id,b,person));}
    if(method==='GET'&&u.pathname==='/api/douban/catalog')return json({...metadata.snapshots,_unlinked:metadata.byTitle});
