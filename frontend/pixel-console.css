@@ -9,7 +9,7 @@ body.pixel-theme{
  --retro-well:inset 0 4px 12px #0c0707a0,inset 0 0 32px #100a0860,inset 1px 0 #0e090780,0 1px #e5bd8630;
 }
 .pixel-theme.visual-schedule-page .visual-schedule .event-detail-space{
- position:relative;isolation:isolate;max-width:1220px;min-height:280px;margin:32px auto 0;padding:20px;
+ position:relative;isolation:isolate;max-width:1220px;min-height:280px;margin:32px auto 0;padding:12px 16px 20px;
  border:1px solid var(--cabin-edge);border-radius:24px;background:var(--cabin-housing);
  box-shadow:0 18px 40px -26px #0d0805,inset 0 1px #ebc39720,inset 0 -3px #20191560;clip-path:none;
  font-family:var(--screen-face);font-variant-numeric:tabular-nums;
@@ -17,14 +17,14 @@ body.pixel-theme{
 .pixel-theme.visual-schedule-page .event-detail-space::before{content:'';position:absolute;left:26px;right:26px;top:0;height:1px;background:#f3d1a31a;pointer-events:none}
 .pixel-theme.visual-schedule-page .event-detail-space::after{content:'';position:absolute;right:28px;bottom:10px;width:36px;height:3px;border-radius:2px;pointer-events:none;background:repeating-linear-gradient(90deg,#15100b66 0 2px,transparent 2px 6px)}
 .pixel-theme.visual-schedule-page .event-detail-space :is(#schedule-plans,#event-detail-row){position:relative;z-index:1;padding:0;border:0}
-.pixel-theme.visual-schedule-page .event-detail-space .composer-tabs{position:relative;display:flex;gap:8px;margin:0;padding:0 4px 10px;border-bottom:0}
-.pixel-theme.visual-schedule-page .event-detail-space .composer-tabs button{min-height:44px;padding:10px 16px;border:0;border-radius:8px;background:transparent;box-shadow:none;color:var(--cabin-dim);font-size:14px;transition:color .16s,background .16s}
+.pixel-theme.visual-schedule-page .event-detail-space .composer-tabs{position:relative;display:flex;gap:8px;margin:0;padding:0 4px 3px;border-bottom:0}
+.pixel-theme.visual-schedule-page .event-detail-space .composer-tabs button{min-height:44px;padding:6px 14px;border:0;border-radius:8px;background:transparent;box-shadow:none;color:var(--cabin-dim);font-size:14px;transition:color .16s,background .16s}
 .pixel-theme.visual-schedule-page .event-detail-space .composer-tabs button[aria-selected=true]{background:transparent;color:var(--cabin-ink);text-shadow:0 0 12px #eeb78025}
 .pixel-theme.visual-schedule-page .event-detail-space .composer-tabs small{color:var(--cabin-accent);opacity:1;font-family:Consolas,monospace;font-variant-numeric:tabular-nums}
 .console-mode-indicator{position:absolute;bottom:0;height:2px;border-radius:2px;pointer-events:none;background:#e8b27c;box-shadow:0 0 9px #edb77944;transform-origin:left center}
 
 /* A single recessed screen, rather than a sidebar plus nested cards. */
-.pixel-theme.visual-schedule-page .event-detail-space .composer-panel[data-console]{display:grid;grid-template-columns:minmax(0,1fr);gap:0;position:relative;width:100%;max-width:none;min-height:330px;margin:12px 0 0;padding:30px 32px 42px;border:1px solid #16100c;border-radius:18px;background:var(--retro-glass);box-shadow:var(--retro-well);overflow:visible}
+.pixel-theme.visual-schedule-page .event-detail-space .composer-panel[data-console]{display:grid;grid-template-columns:minmax(0,1fr);gap:0;position:relative;width:100%;max-width:none;min-height:330px;margin:8px 0 0;padding:30px 32px 42px;border:1px solid #16100c;border-radius:18px;background:var(--retro-glass);box-shadow:var(--retro-well);overflow:visible}
 .pixel-theme.visual-schedule-page .event-detail-space .composer-panel[data-console]::before{content:'';position:absolute;inset:1px;border-radius:inherit;pointer-events:none;background:linear-gradient(165deg,#ffe3b50a,transparent 35%);z-index:0}
 .pixel-theme.visual-schedule-page .event-detail-space .composer-panel[data-console]::after{content:'';position:absolute;right:24px;bottom:18px;width:54px;height:24px;pointer-events:none;opacity:.45;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 27 12' shape-rendering='crispEdges'%3E%3Cpath fill='%23cba27d' d='M2 2h2v2h4V2h2v6H8v2H4V8H2zM17 4h2V2h2v2h3v5h-2v1h-4V8h-1z'/%3E%3Cpath fill='%23201b17' d='M4 5h1v1H4zm3 0h1v1H7zm12 1h1v1h-1zm3 0h1v1h-1z'/%3E%3C/svg%3E") center/contain no-repeat}
 .pixel-theme.visual-schedule-page .event-detail-space [data-console] .composer-progress{display:none}
@@ -73,7 +73,7 @@ body.pixel-theme{
 .pixel-theme.visual-schedule-page .event-detail-space :is(button,input,textarea,select):focus-visible{outline:2px solid #f3b56b;outline-offset:3px}
 
 /* Plans are removable record modules in the same recessed display. */
-.pixel-theme.visual-schedule-page .event-detail-space .schedule-plan-list{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;padding:12px;margin-top:12px;background:var(--retro-glass);border:1px solid #16100c;border-radius:16px;box-shadow:var(--retro-well)}
+.pixel-theme.visual-schedule-page .event-detail-space .schedule-plan-list{grid-template-columns:repeat(2,minmax(0,1fr));align-content:start;min-height:156px;gap:10px;padding:12px;margin-top:8px;background:var(--retro-glass);border:1px solid #16100c;border-radius:16px;box-shadow:var(--retro-well)}
 .pixel-theme.visual-schedule-page .event-detail-space .schedule-plan{position:relative;min-width:0;min-height:94px;margin:0;padding:12px 10px;border:0;border-radius:9px;background:#d3ac7410;box-shadow:none;transition:background .16s}
 .pixel-theme.visual-schedule-page .event-detail-space .schedule-plan::before{content:none}
 .pixel-theme.visual-schedule-page .event-detail-space .plan-main{min-height:60px;min-width:0;background:transparent;text-align:left}
@@ -82,7 +82,7 @@ body.pixel-theme{
 .pixel-theme.visual-schedule-page .event-detail-space :is(.plan-done,.plan-date-edit){min-width:40px;min-height:44px;background:transparent;border:0;border-radius:8px;color:var(--cabin-ready)}
 .pixel-theme.visual-schedule-page .event-detail-space .plan-drag-handle{min-width:24px;min-height:44px;color:#ad9d77}
 .pixel-theme.visual-schedule-page .event-detail-space .schedule-plan.is-plan-dragging{opacity:.3;border:1px dashed #e8b97d}
-.pixel-theme.visual-schedule-page .event-detail-space .plans-empty{margin:16px 0 0;padding:44px 24px;border:1px solid #bd997125;border-radius:16px;background:var(--retro-glass);box-shadow:var(--retro-well);color:var(--cabin-dim)}
+.pixel-theme.visual-schedule-page .event-detail-space .plans-empty{display:grid;align-content:center;min-height:156px;margin:8px 0 0;padding:24px;border:1px solid #bd997125;border-radius:16px;background:var(--retro-glass);box-shadow:var(--retro-well);color:var(--cabin-dim);font-size:14px}
 
 /* Pinned records and review faces stay functional, using the same instrument skin. */
 .pixel-theme.visual-schedule-page .event-detail-space .day-detail-item{padding:24px;border:1px solid #bd997130;border-radius:16px;background:var(--retro-glass);box-shadow:var(--retro-well)}
@@ -138,11 +138,11 @@ body.pixel-theme{
  .pixel-theme.visual-schedule-page .event-detail-space .schedule-plan:hover::before{background:#f3b56b}
 }
 @media(max-width:767px){
- .pixel-theme.visual-schedule-page .visual-schedule .event-detail-space{padding:14px;margin-top:24px;min-height:250px}
+ .pixel-theme.visual-schedule-page .visual-schedule .event-detail-space{padding:8px 10px 14px;margin-top:24px;min-height:250px}
  .pixel-theme.visual-schedule-page .event-detail-space .composer-panel[data-console]{padding:22px 18px;min-height:300px}
  .console-channel-bus{gap:8px}.pixel-theme.visual-schedule-page .event-detail-space .console-channel{min-height:108px;padding:14px 6px;font-size:13px;gap:12px}.console-port{width:28px;height:28px}
  .pixel-theme.visual-schedule-page .event-detail-space .schedule-plan-list{grid-template-columns:1fr}
- .pixel-theme.visual-schedule-page .event-detail-space .composer-tabs button{padding:8px 12px;font-size:13px}
+ .pixel-theme.visual-schedule-page .event-detail-space .composer-tabs button{padding:6px 12px;font-size:13px}
  .pixel-theme.visual-schedule-page .event-detail-space .day-detail-item{padding:20px 14px}
 }
 @media(max-width:480px){.console-channel-bus{grid-template-columns:repeat(3,minmax(0,1fr))}.pixel-theme.visual-schedule-page .event-detail-space .console-channel-heading{font-size:20px}.pixel-theme.visual-schedule-page .event-detail-space .composer-panel[data-console]{padding:20px 14px}.pixel-theme.visual-schedule-page .event-detail-space [data-console] .composer-step h3{font-size:20px}.pixel-theme.visual-schedule-page .event-detail-space [data-console] .composer-choices{gap:8px}.pixel-theme.visual-schedule-page .event-detail-space [data-console] .composer-choices button{padding:10px 12px}.pixel-theme.visual-schedule-page .event-detail-space [data-console] .composer-step input{max-width:100%}}

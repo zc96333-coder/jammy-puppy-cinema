@@ -58,7 +58,7 @@
   frame=0;const scroll=root.querySelector('.visual-scroll'),nextTrack=scroll?.querySelector('.visual-track');
   if(!scroll||!nextTrack)return;
   if(scroll!==scroller){scroller=scroll;scroll.addEventListener('scroll',schedule,{passive:true});}
-  if(track!==nextTrack){track=nextTrack;dirty=true;svg=null;shapeKey=futureKey='';observer?.disconnect();observer=new MutationObserver(schedule);observer.observe(track,{attributes:true,attributeFilter:['style','data-detail','data-titles','data-hide-titles']});}
+  if(track!==nextTrack){track=nextTrack;dirty=true;svg=null;shapeKey=futureKey='';observer?.disconnect();observer=new MutationObserver(schedule);observer.observe(track,{attributes:true,attributeFilter:['style','data-detail','data-titles','data-hide-titles','data-mobile-axis-empty']});}
   const width=scroll.clientWidth;if(!width)return;
   const original=track.querySelector(':scope > .single-axis');if(!original)return;
   // READ phase: finish geometry reads before changing any margin, path or size.

@@ -4,25 +4,69 @@
  const themes=[['original','原版','原始布局与交互 · 切换页面'],['pixel','像素宇宙','暖暗 · 复古屏幕'],['paper','纸白极简','暖白 · 清晰留白'],['clay','奶油陶土','奶油 · 独立电影杂志'],['midnight','午夜蓝','深蓝 · 夜间影院'],['riso','双色印刷','蓝与玫红 · 套印纸感']];
  const key='cinema.appearance',valid=value=>themes.some(item=>item[0]===value),root=document.documentElement;
  const originalEntry=!/\/pixel-schedule\.html$/.test(window.location.pathname);
+ const defaultTheme=originalEntry?'original':'pixel',accountHint=key+'.active';
+ const isAccount=value=>value==='puppy'||value==='jammy',writes=new Map();
+ const read=key=>{try{return localStorage.getItem(key);}catch{return null;}};
+ function write(key,value){try{localStorage.setItem(key,value);}catch{}}
+ let account=null,saveAccount=null,selectionRevision=0;
  let theme=originalEntry?'original':'pixel',panel=null,toggle=null,motion=null,opened=false,menuMotions=[],menuRevision=0,keyboardInput=false;
- try{const saved=localStorage.getItem(key);if(!originalEntry&&valid(saved)&&saved!=='original')theme=saved;}catch{}
+ let hintedAccount;
+ try{hintedAccount=sessionStorage.getItem(accountHint);}catch{}
+ const saved=read(isAccount(hintedAccount)?key+'.'+hintedAccount:key);
+ if(!originalEntry&&valid(saved)&&saved!=='original')theme=saved;
  root.dataset.theme=theme;
  function sync(){
   if(!panel)return;
   panel.querySelectorAll('[data-theme-choice]').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.themeChoice===theme)));
   toggle.setAttribute('title','外观：'+themes.find(item=>item[0]===theme)[1]);
  }
+ function navigate(value,replace=false){
+  const page=window.location.hash.slice(1),hash='#'+(['schedule','movie','movie/posters','posters','book','game','game/images','punishment','punishment/evidence','stats'].includes(page)?page:'schedule');
+  const url=(value==='original'?'/':'/pixel-schedule.html')+hash;
+  if(replace&&window.location.replace)window.location.replace(url);else window.location.assign(url);
+ }
+ function persistChoice(value){
+  write(account?key+'.'+account:key,value);
+  if(!account||!saveAccount)return null;
+  const owner=account,save=saveAccount;
+  const pending=(writes.get(owner)||Promise.resolve()).catch(()=>{}).then(()=>save(owner,value));
+  writes.set(owner,pending);
+  const clear=()=>{if(writes.get(owner)===pending)writes.delete(owner);};
+  pending.then(clear,clear);
+  return pending;
+ }
+ function setAccount(owner,remote,save){
+  ++selectionRevision;
+  account=isAccount(owner)?owner:null;
+  saveAccount=account?save:null;
+  try{
+   if(account)sessionStorage.setItem(accountHint,account);else sessionStorage.removeItem(accountHint);
+  }catch{}
+  if(!account)return false;
+  const accountKey=key+'.'+account,local=read(accountKey),legacy=read(key);
+  const migrated=!valid(remote)&&!valid(local)&&!read(key+'.migrated')&&valid(legacy);
+  if(valid(legacy)&&!read(key+'.migrated'))write(key+'.migrated',account);
+  const saving=writes.has(account)&&valid(local);
+  const value=!saving&&valid(remote)?remote:valid(local)?local:migrated?legacy:defaultTheme;
+  if(!saving&&valid(remote))write(accountKey,remote);
+  else if(!saving&&(valid(local)||migrated))persistChoice(value)?.catch(()=>{});
+  if((value==='original')!==originalEntry){navigate(value,true);return true;}
+  select(value,{persist:false,animate:false});
+  return false;
+ }
  function select(value,{persist=true,animate=true}={}){
   if(!valid(value))return false;
-  if((value==='original')!==originalEntry){
-   // Crossing entries uses the real original renderer; storage sync must never navigate another tab.
-   if(!persist)return false;
-   try{localStorage.setItem(key,value);}catch{}
-   const page=window.location.hash.slice(1),hash='#'+(['schedule','movie','book','game','punishment','stats'].includes(page)?page:'schedule');
-   window.location.assign((value==='original'?'/':'/pixel-schedule.html')+hash);return true;
+  const crossesEntry=(value==='original')!==originalEntry;
+  if(crossesEntry&&!persist)return false;
+  const revision=persist?++selectionRevision:selectionRevision;
+  const pending=persist?persistChoice(value):null;
+  if(crossesEntry){
+   if(pending)pending.then(()=>{if(revision===selectionRevision)navigate(value);},()=>{});
+   else navigate(value);
+   return true;
   }
   const changed=theme!==value;theme=value;root.dataset.theme=theme;sync();
-  if(persist)try{localStorage.setItem(key,theme);}catch{}
+  pending?.catch(()=>{});
   if(changed&&animate&&!window.matchMedia('(prefers-reduced-motion: reduce)').matches){
    motion?.cancel();const main=document.querySelector('#main');
    motion=main?.animate?.([{opacity:.55},{opacity:1}],{duration:200,easing:'ease-out'});
@@ -68,6 +112,10 @@
   const control=document.createElement('div');control.className='appearance-control';
   control.innerHTML='<button type="button" id="appearance-toggle" class="appearance-toggle" aria-label="切换外观" aria-expanded="false" aria-controls="appearance-panel" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18c2 0 3-1 3-2.5 0-1.3-1.5-1.8-1.5-3 0-1 .8-1.5 2-1.5h2C20 14 21 12 21 10c0-4-4-7-9-7Zm-5 7a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3Zm5-2a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3Zm5 3a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3Z" fill-rule="evenodd"/></svg><span>外观</span></button><div id="appearance-panel" class="appearance-panel" role="dialog" aria-labelledby="appearance-label" hidden><p id="appearance-label">选择外观</p><div class="appearance-options">'+themes.map(([id,name,description])=>'<button type="button" data-theme-choice="'+id+'" title="'+description+'" aria-pressed="false"><span class="appearance-preview preview-'+id+'" aria-hidden="true"><i></i><b></b></span><span>'+name+'</span><small>'+description+'</small></button>').join('')+'</div></div>';
   header.append(control);toggle=control.querySelector('#appearance-toggle');panel=control.querySelector('#appearance-panel');sync();
+  document.querySelector('.pixel-version a')?.addEventListener('click',event=>{
+   if(event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
+   event.preventDefault();select('original');
+  });
   const strip=panel.querySelector('.appearance-options');
   strip?.addEventListener('wheel',event=>{if(strip.scrollWidth<=strip.clientWidth||Math.abs(event.deltaX)>=Math.abs(event.deltaY))return;event.preventDefault();strip.scrollLeft+=event.deltaY;},{passive:false});
   toggle.addEventListener('click',event=>setOpen(!opened,{keyboard:event.detail===0}));
@@ -79,8 +127,10 @@
   window.addEventListener('resize',()=>{if(opened)positionPanel();});
   document.addEventListener('scroll',event=>{if(opened&&!panel.contains(event.target)){if(toggle.getBoundingClientRect().bottom<=0)close(false,true);else positionPanel();}},true);
  }
- window.CinemaAppearance={select,getTheme:()=>theme};
- window.addEventListener('storage',event=>{if(event.key===key)select(valid(event.newValue)?event.newValue:'pixel',{persist:false});});
+ window.CinemaAppearance={select,setAccount,getTheme:()=>theme};
+ window.addEventListener('storage',event=>{
+  if(event.key===(account?key+'.'+account:key))select(valid(event.newValue)?event.newValue:defaultTheme,{persist:false});
+ });
  window.addEventListener('pagehide',()=>{motion?.cancel();++menuRevision;cancelMenuMotion();});
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',mount,{once:true});else mount();
 })();

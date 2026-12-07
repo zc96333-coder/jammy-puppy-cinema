@@ -3,17 +3,82 @@ const labels={movie:'电影',book:'图书',game:'游戏',other:'日常',punishme
 const statusLabel=(kind,s)=>s==='want'?kind==='game'?'想玩':'想看':s==='active'?kind==='book'?'在读':kind==='game'?'在玩':'在看':kind==='book'?'已读':kind==='game'?'已玩':'看过';
 const localDate=d=>[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');
 const today=()=>localDate(new Date()),shift=(date,n)=>{const d=new Date(date+'T12:00:00');d.setDate(d.getDate()+n);return localDate(d);};
-let page=['schedule','movie','book','game','punishment','stats'].includes(location.hash.slice(1))?location.hash.slice(1):({home:'schedule',want:'movie',watched:'movie'}[location.hash.slice(1)]||'schedule');
-let state={works:[],events:[],chances:[],demands:[]},person='puppy',preview=false,libraryFilter='all',librarySearch='',libraryYear='all',libraryGenre='all',libraryScore='all',sort='default',selected=new Set(),selectMode=false,showTrash=false,showColumns=false,busy=false;
+const routes=['schedule','movie','movie/posters','book','game','game/images','punishment','punishment/evidence','stats'];
+const pageRoute=hash=>hash==='posters'?'movie/posters':routes.includes(hash)?hash:({home:'schedule',want:'movie',watched:'movie'})[hash];
+let page=pageRoute(location.hash.slice(1))||'schedule';
+let state={works:[],events:[],chances:[],demands:[]},person='puppy',preview=false,identityLogin=false,libraryFilter='all',librarySearch='',libraryYear='all',libraryGenre='all',libraryScore='all',sort='default',selected=new Set(),selectMode=false,showTrash=false,showColumns=false,busy=false;
+let libraryRefinementsOpen=false;
 let hiddenColumns=new Set(['type','language']),quickKind='movie',quickPeople=3,quickDate=today(),quickState='done',candidateSource=null,candidates=[],searchAbort=null,searchSequence=0,requestId=null,selectedDouban=null;
 try{const stored=JSON.parse(localStorage.getItem('life.hiddenColumns'));if(Array.isArray(stored))hiddenColumns=new Set(stored);}catch{}
 async function api(path,method='GET',body){const r=await fetch(path,{method,headers:{...(method!=='GET'?{'Content-Type':'application/json'}:{}),...(preview?{'X-Preview-Person':person}:{})},credentials:'same-origin',...(body?{body:JSON.stringify(body)}:{})});const data=await r.json();if(!r.ok){if(r.status===401){person=null;renderLogin();}throw Error(data.error||'请求失败');}return data;}
+const previewPersonKey='cinema.previewPerson';
+async function enterAccount(session){
+ person=session.person;
+ if(!person)return renderLogin();
+ const localPreview=preview;
+ if(localPreview)try{sessionStorage.setItem(previewPersonKey,person);}catch{}
+ const navigating=window.CinemaAppearance?.setAccount(person,session.appearance,async(owner,appearance)=>{
+  try{
+   const response=await fetch('/api/preferences/appearance',{
+    method:'PATCH',credentials:'same-origin',keepalive:true,
+    headers:{'Content-Type':'application/json',...(localPreview?{'X-Preview-Person':owner}:{})},
+    body:JSON.stringify({person:owner,appearance})
+   });
+   if(!response.ok)throw Error('外观保存失败');
+  }catch(error){
+   if(person===owner)toast('外观未同步到账号，请重试。');
+   throw error;
+  }
+ });
+ if(!navigating)return refresh();
+}
 function toast(message){$('#toast').textContent=message;$('#toast').classList.add('visible');clearTimeout(toast.timer);toast.timer=setTimeout(()=>$('#toast').classList.remove('visible'),3500);}
-async function refresh(renderPage=true){state=await api('/api/state');$('#sync-status').textContent='已连接共享服务';if(renderPage&&!planDrag&&!axisPan&&!motionFrame&&!zoomFrame&&!activeDay&&!pinnedDay&&!LifeComposer.isOpen())render();}
+async function refresh(renderPage=true){state=await api('/api/state');$('#sync-status').textContent='已连接共享服务';if(renderPage&&!planDrag&&!axisPan&&!nativeAxisScroll&&!motionFrame&&!zoomFrame&&!activeDay&&!pinnedDay&&!LifeComposer.isOpen())render();}
 async function mutate(path,method,body,close=true){if(busy)return;busy=true;document.querySelectorAll('#modal [type=submit]').forEach(b=>b.disabled=true);try{const result=await api(path,method,body);if(close)$('#modal').close();await refresh();toast('已保存');return result;}catch(error){const node=LifeComposer.isOpen()?$('#quick-form .form-error'):$('#modal')?.open?$('#modal .form-error'):null;if(node)node.textContent=error.message;else toast(error.message);}finally{busy=false;document.querySelectorAll('#modal [type=submit]').forEach(b=>b.disabled=false);}}
-function navigation(){document.querySelectorAll('[data-page]').forEach(b=>b.classList.toggle('active',b.dataset.page===page));$('#identity').innerHTML=`<span class="avatar ${person==='jammy'?'j':''}">${person==='jammy'?'J':'P'}</span><span>${esc(person)}</span>${preview?`<button class="tiny-button" id="switch-person">切换</button>`:`<button class="tiny-button" id="logout">退出</button>`}`;$('#preview').innerHTML=preview?'<div class="preview-strip"><span>本地预览身份 · 数据已保存到本机共享数据库</span><span>正式上线须设置 puppy / jammy 密码</span></div>':'';}
-function go(next){cancelPlanDrag();LifeComposer.leave();stopAxisMotion();stopZoomMotion();hideEventHover(true);page=next;libraryFilter='all';librarySearch='';libraryYear='all';libraryGenre='all';libraryScore='all';selectMode=false;selected.clear();showTrash=false;history.replaceState(null,'','#'+next);render();}
-function heading(symbol,title,subtitle,action=''){const art=window.CinemaPixel?visualIcon(({movie:'film',book:'book',game:'game',punishment:'gift',stats:'chart'})[page]||'other'):symbol;return `<div class="page-heading"><div><h1><span class="symbol" aria-hidden="true">${art}</span>${title}</h1><p>${subtitle}</p></div>${action}</div>`;}
+function navigation(){const previewBanner=$('.pixel-version');if(previewBanner)previewBanner.hidden=!preview;document.querySelectorAll('[data-page]').forEach(b=>b.classList.toggle('active',b.dataset.page===page.split('/')[0]));$('#identity').innerHTML=`<span class="avatar ${person==='jammy'?'j':''}">${person==='jammy'?'J':'P'}</span><span>${esc(person)}</span>${preview?`<button class="tiny-button" id="switch-person">切换</button>`:`<button class="tiny-button" id="logout">退出</button>`}`;$('#preview').innerHTML=preview?'<div class="preview-strip"><span>本地预览身份 · 数据已保存到本机共享数据库</span><span>正式上线须设置 puppy / jammy 密码</span></div>':'';}
+function go(next){
+ const library=page.split('/')[0];
+ const sameMovie=next!==page&&['movie','game'].includes(library)&&next.split('/')[0]===library;
+ if(sameMovie&&page===library){
+  movieListScroll=[$('.movie-panel-list')?.scrollTop||0,$('.movie-panel .table-wrap')?.scrollLeft||0];
+ }
+ cancelPlanDrag();cancelAxisPan();clearNativeAxisScroll();LifeComposer.leave();stopAxisMotion();stopZoomMotion();hideEventHover(true);
+ if(next!==page)hallDetailsOpen=false;
+ if(!sameMovie){libraryRefinementsOpen=false;libraryFilter='all';librarySearch='';libraryYear='all';libraryGenre='all';libraryScore='all';selectMode=false;selected.clear();showTrash=false;movieListScroll=[0,0];}
+ page=next;history.replaceState(null,'','#'+next);
+ if(sameMovie)return switchMoviePanel(next.includes('/')?1:-1);
+ render();
+}
+function switchMoviePanel(direction){
+ const panel=$('#movie-panel'),leaving=panel?.firstElementChild;
+ const animate=!reducedMotion()&&leaving?.animate;
+ const previous=panel?.querySelector?.('.movie-panel-leaving');
+ const frame=node=>{
+  const style=getComputedStyle(node);
+  return {opacity:style.opacity,transform:style.transform};
+ };
+ const fromExit=animate?frame(leaving):null;
+ const fromEnter=animate&&previous?frame(previous):{opacity:0,transform:`translateX(${direction*26}px)`};
+ const listTop=leaving?.scrollTop,table=leaving?.querySelector('.table-wrap'),tableLeft=table?.scrollLeft;
+ previous?.remove();
+ render();
+ $('#open-poster-view')?.focus({preventScroll:true});
+ const entering=panel?.firstElementChild;
+ if(!animate||!entering||entering===leaving)return;
+ leaving.getAnimations().forEach(animation=>animation.cancel());
+ leaving.classList.add('movie-panel-leaving');
+ leaving.inert=true;
+ leaving.setAttribute('aria-hidden','true');
+ leaving.querySelectorAll('[id]').forEach(node=>node.removeAttribute('id'));
+ panel.append(leaving);
+ leaving.scrollTop=listTop;
+ if(table)table.scrollLeft=tableLeft;
+ const timing={duration:330,easing:'cubic-bezier(.32,.72,.24,1)'};
+ leaving.animate([fromExit,{opacity:0,transform:`translateX(${-direction*26}px)`}],timing)
+  .finished.then(()=>leaving.remove(),()=>leaving.remove());
+ entering.animate([fromEnter,{opacity:1,transform:'none'}],timing);
+}
+function heading(symbol,title,action=''){const art=window.CinemaPixel?visualIcon(({movie:'film',book:'book',game:'game',punishment:'gift',stats:'chart'})[page]||'other'):symbol;return `<div class="page-heading"><div><h1><span class="symbol" aria-hidden="true">${art}</span>${title}</h1></div>${action}</div>`;}
 let eventViewState=null,eventViewCache=[];
 function visibleEvents(){
  if(eventViewState!==state){const works=new Map(state.works.map(w=>[w.id,w]));eventViewCache=state.events.filter(e=>!e.deleted&&(!e.workId||!works.get(e.workId)?.deleted)).map(e=>({...e,title:works.get(e.workId)?.title||e.title}));eventViewState=state;}
@@ -22,7 +87,7 @@ function visibleEvents(){
 function peopleText(mask){return mask===3?'一起':mask===1?'puppy':'jammy';}
 function eventDateLabel(e){return e.date?e.date.replaceAll('-','.'):e.dateIntent==='future'?'未来':'暂不确定';}
 function canDragPlan(e){return e.state==='plan'&&!e.chanceId&&(!e.demandId||state.demands.find(d=>d.id===e.demandId)?.owner===person);}
-function render(){if(!person)return renderLogin();document.body?.classList.toggle('visual-schedule-page',page==='schedule');navigation();if(page==='schedule')renderSchedule();else if(['movie','book','game'].includes(page))renderLibrary();else if(page==='punishment')renderPunishments();else renderStats();}
+function render(){stopHallIndexObserver();if(!person)return renderLogin();document.body?.classList.toggle('visual-schedule-page',page==='schedule');navigation();if(page==='schedule')renderSchedule();else if(['movie/posters','game/images','punishment/evidence'].includes(page))renderPosterHall(page.split('/')[0]);else if(['movie','book','game'].includes(page))renderLibrary();else if(page==='punishment')renderPunishments();else renderStats();}
 const T=TimelineEngine;
 let visualScale=36,visualFocus=null,visualScrollLeft=null,axisShift=0,recyclingAxis=false,planDrag=null,planDragFrame=null,planDropClickUntil=0;
 let axisGroups=new Map(),pinnedEventIds=[],selectedDetailId=null;
@@ -118,6 +183,7 @@ function visualIcon(name){
 }
 let activeDay=null,pinnedDay=null;
 let axisPan=null,suppressAxisClickUntil=0,hoverHideTimer=null,motionFrame=0,zoomFrame=0,zoomTarget=36;
+let nativeAxisScroll=null,nativeAxisIdle=null;
 const reducedMotion=()=>window.matchMedia?.('(prefers-reduced-motion: reduce)').matches||typeof requestAnimationFrame!=='function';
 const clampScale=v=>Math.max(.25,Math.min(160,v));
 const axisVisualZoom=v=>Math.max(.78,Math.min(1.7,Math.sqrt(v/36)));
@@ -195,7 +261,23 @@ function centerAxisDate(date){
 }
 function eventArtwork(event){return visualIcon(event.kind==='movie'?'film':event.kind==='punishment'?'gift':event.kind);}
 function visualCenterDate(){const scroll=$('.visual-scroll'),track=$('.visual-track');return scroll&&track?.dataset.start?shift(track.dataset.start,Math.round((scroll.scrollLeft+scroll.clientWidth/2-80)/visualScale-.5)):visualFocus||today();}
-function updateVisualRange(){const scroll=$('.visual-scroll'),track=$('.visual-track'),label=$('#visual-range');if(!scroll||!track?.dataset.start||!label)return;const first=shift(track.dataset.start,Math.max(0,Math.ceil((scroll.scrollLeft-80)/visualScale-.5))),last=shift(track.dataset.start,Math.floor((scroll.scrollLeft+scroll.clientWidth-80)/visualScale-.5));const includeYear=first.slice(0,4)!==last.slice(0,4)||visualScale<8;label.textContent=(includeYear?first:first.slice(5)).replaceAll('-','.')+' — '+(includeYear?last:last.slice(5)).replaceAll('-','.');}
+const mobileAxisLayout=window.matchMedia?.('(max-width:600px)');
+function updateVisualRange(){
+ const scroll=$('.visual-scroll'),track=$('.visual-track'),label=$('#visual-range');
+ if(!scroll||!track?.dataset.start)return;
+ if(mobileAxisLayout?.matches&&visualScale>=36&&scroll.clientWidth){
+  const start=T.index(track.dataset.start)+(scroll.scrollLeft-80)/visualScale;
+  const width=scroll.clientWidth/visualScale,padding=width*(track.dataset.mobileAxisEmpty==='true'?.65:1.15);
+  const first=T.date(Math.floor(start-padding)),last=T.date(Math.ceil(start+width+padding));
+  let empty=true;
+  for(const day of axisGroups.keys())if(day>=first&&day<=last){empty=false;break;}
+  if(track.dataset.mobileAxisEmpty!==String(empty))track.dataset.mobileAxisEmpty=String(empty);
+ }
+ if(!label)return;
+ const first=shift(track.dataset.start,Math.max(0,Math.ceil((scroll.scrollLeft-80)/visualScale-.5))),last=shift(track.dataset.start,Math.floor((scroll.scrollLeft+scroll.clientWidth-80)/visualScale-.5));
+ const includeYear=first.slice(0,4)!==last.slice(0,4)||visualScale<8;
+ label.textContent=(includeYear?first:first.slice(5)).replaceAll('-','.')+' — '+(includeYear?last:last.slice(5)).replaceAll('-','.');
+}
 function hideEventHover(force=false,preservePlans=false){
  if(force){pinnedDay=null;pinnedEventIds=[];}activeDay=null;clearTimeout(hoverHideTimer);
  document.querySelectorAll('[data-day-group]').forEach(el=>{el.setAttribute('aria-expanded','false');if(force){el.classList.remove('is-pinned');el.setAttribute('aria-pressed','false');}});
@@ -284,12 +366,209 @@ function clearMovieRating(rating){
  rating.querySelector('output').textContent='';rating.querySelector('[data-clear-rating]').hidden=true;
 }
 function personPoster(work,p=person){return work.posters?.[p]||null;}
+
+let hallWorkId=null,hallDetailsOpen=false,hallIndexObserver=null,movieListScroll=[0,0];
+function stopHallIndexObserver(){
+ hallIndexObserver?.disconnect();
+ hallIndexObserver=null;
+}
+function hallMovies(){
+ const dates=new Map();
+ for(const event of visibleEvents()){
+  if(event.kind!=='movie'||!event.workId||!event.date)continue;
+  if(!dates.has(event.workId))dates.set(event.workId,{watched:new Set(),planned:new Set()});
+  const list=dates.get(event.workId);
+  (event.state==='done'?list.watched:list.planned).add(event.date);
+ }
+ return state.works.filter(work=>work.kind==='movie'&&!work.deleted).map(work=>{
+  const history=dates.get(work.id);
+  const watched=[...(history?.watched||[])].sort().reverse();
+  const date=watched[0]||[...(history?.planned||[])].sort()[0]||'';
+  return {work,watched,date};
+ }).sort((a,b)=>b.date.localeCompare(a.date)||a.work.title.localeCompare(b.work.title,'zh-CN'));
+}
+function hallPoster(work,owner,loading='lazy',image=personPoster(work,owner)){
+ return `<span class="hall-art"><span class="hall-art-fallback"><b>${esc(work.title)}</b>${work.year?`<small>${esc(work.year)}</small>`:''}</span>${image?.url?`<img src="${esc(image.url)}" alt="" loading="${loading}" decoding="async" referrerpolicy="no-referrer">`:''}</span>`;
+}
+function hallScore(review){
+ if(review?.hidden)return '待揭晓';
+ return review?.score!=null?Number(review.score).toFixed(1):'';
+}
+function hallOwner(work){
+ const other=person==='puppy'?'jammy':'puppy';
+ return personPoster(work,person)?.url||!personPoster(work,other)?.url?person:other;
+}
+function hallReviews(work,watched){
+ const posters=['puppy','jammy'].filter(owner=>personPoster(work,owner)?.url);
+ return `<div class="hall-reviews">${['puppy','jammy'].map(owner=>{
+  const review=work.reviews?.[owner],score=hallScore(review);
+  return `<section class="hall-review"><header><h2>${owner}</h2>${score?`<span class="hall-review-score">${score}</span>`:''}</header>
+   ${!review?.hidden&&review?.note?`<p class="hall-review-note">${esc(review.note)}</p>`:''}</section>`;
+ }).join('')}</div>
+ ${posters.length===2&&personPoster(work,'puppy').url!==personPoster(work,'jammy').url?`<button type="button" class="secondary" data-hall-swap>切换海报</button>`:''}
+ ${work.kind==='game'?gameImageInput(work.id):`<button type="button" class="secondary" data-poster-picker="${esc(work.id)}">${personPoster(work)?.url?'更换我的海报':'添加我的海报'}</button>`}
+ ${watched.length?`<div class="hall-watch-dates" aria-label="观影日期">${watched.map(date=>`<button type="button" class="secondary" data-hall-date="${esc(date)}">${esc(date)}</button>`).join('')}</div>`:''}`;
+}
+function libraryPanel(kind,showGallery){
+ const main=$('#main');
+ if(!$('#movie-panel')){
+  main.innerHTML=heading(icons[kind],labels[kind],
+   `<div class="movie-heading-actions"><button type="button" id="open-poster-view" aria-controls="movie-panel">${kind==='movie'?'海报':'图片'}</button><button class="dark-button" data-quick-kind="${kind}">＋ 添加${labels[kind]}</button></div>`)+
+   `<div class="movie-panel" id="movie-panel"></div>`;
+ }
+ const toggle=$('#open-poster-view');
+ toggle.textContent=showGallery?(kind==='movie'?'返回片单':'返回游戏'):(kind==='movie'?'海报':'图片');
+ toggle.dataset.page=showGallery?kind:kind==='movie'?'movie/posters':'game/images';
+ const panel=$('#movie-panel');
+ panel.classList.toggle('is-showing-posters',showGallery);
+ return panel;
+}
+function renderPosterHall(kind='movie'){
+ const games=kind==='game',proof=kind==='punishment';
+ const main=proof?renderEvidencePanel():libraryPanel(kind,true);
+ const galleryName=proof?'惩罚证据':games?'游戏图片':'电影海报';
+ const films=proof?state.demands.slice().reverse().flatMap(d=>(d.evidence||[]).map((image,i,images)=>({
+  demand:d,work:{title:d.title},image,label:d.title+(images.length>1?' · '+(i+1):'')
+ }))):games?state.works.filter(w=>w.kind==='game'&&!w.deleted).flatMap(work=>(work.gameImages||[]).map((image,i,images)=>({work,image,watched:[],label:work.title+(images.length>1?' · '+(i+1):'')}))):hallMovies();
+ const itemKey=item=>item.demand?item.demand.id+':'+item.image.id:item.image?.id||item.work.id;
+ if(location.hash==='#posters')history.replaceState(null,'','#movie/posters');
+ main.innerHTML=`<section class="poster-hall${proof?' game-image-hall evidence-hall':games?' game-image-hall':''}" aria-label="${galleryName}">
+  ${films.length>1?`<nav class="hall-index" aria-label="${proof?'跳转到证据':games?'跳转到图片':'跳转到电影'}">${films.map(({work,label},position)=>`<button type="button" data-hall-jump="${position}">${esc(label||work.title)}</button>`).join('')}</nav>`:''}
+  <div class="hall-stage"></div>
+  <span class="hall-announcement" role="status"></span></section>`;
+ const hall=main.querySelector('.poster-hall'),stage=hall.querySelector('.hall-stage');
+ const jumpList=hall.querySelector('.hall-index'),jumps=jumpList?.querySelectorAll('button');
+ if(!films.length){stage.innerHTML=`<p class="hall-empty">${proof?'暂无证据。':games?'还没有游戏图片。':'还没有电影。'}</p>`;return;}
+ let index=Math.max(0,films.findIndex(item=>itemKey(item)===hallWorkId));
+ let current, departing, touchStart;
+ let lastWheel=-Infinity, delta=0, wheelUsed=false;
+ function alignIndex(){
+  if(!jumpList||!current)return;
+  const poster=current.querySelector('.hall-poster'),presentation=poster.parentElement;
+  jumpList.style.setProperty('--hall-index-top',`${presentation.offsetTop+poster.offsetTop}px`);
+  jumpList.style.setProperty('--hall-index-height',`${poster.offsetHeight}px`);
+  const row=jumps[index].getBoundingClientRect(),rail=jumpList.getBoundingClientRect();
+  if(row.top<rail.top)jumpList.scrollTop+=row.top-rail.top;
+  else if(row.bottom>rail.bottom)jumpList.scrollTop+=row.bottom-rail.bottom;
+ }
+ if(jumpList&&typeof ResizeObserver==='function')hallIndexObserver=new ResizeObserver(alignIndex);
+ function showFilm(next,direction=0){
+  const previous=current, hadFocus=previous?.contains(document.activeElement);
+  jumps?.[index]?.removeAttribute('aria-current');
+  const {work,watched,image,label,demand}=films[next],owner=proof?demand.target:hallOwner(work),key=itemKey(films[next]);
+  if(hallWorkId!==key)hallDetailsOpen=false;
+  index=next;
+  hallWorkId=key;
+  departing?.remove();
+  current=document.createElement('article');
+  current.className=hallDetailsOpen?'hall-film is-review-open':'hall-film';
+  current.innerHTML=`<div class="hall-presentation"><button type="button" class="hall-poster" data-hall-owner="${owner}" aria-expanded="${hallDetailsOpen}" aria-label="${esc(label||work.title)} · ${proof?'证据详情':'评分和感想'}">${hallPoster(work,owner,'eager',image)}</button>
+   <div class="hall-caption"><h1>${esc(label||work.title)}</h1>${work.year?`<span>${esc(work.year)}</span>`:''}</div></div>
+   <aside class="hall-details" aria-label="${proof?'证据详情':'两人的评分和感想'}" ${hallDetailsOpen?'':'hidden'}>${proof?evidenceDetails(demand,image):hallReviews(work,watched)}</aside>`;
+  stage.append(current);
+  jumps?.[index]?.setAttribute('aria-current','true');
+  alignIndex();
+  if(hallIndexObserver){
+   hallIndexObserver.disconnect();
+   hallIndexObserver.observe(stage);
+   hallIndexObserver.observe(current.querySelector('.hall-poster'));
+   hallIndexObserver.observe(current.querySelector('.hall-caption'));
+  }
+  hall.querySelector('.hall-announcement').textContent=work.title;
+  if(hadFocus)current.querySelector('button').focus({preventScroll:true});
+  if(!previous)return;
+  if(reducedMotion()||!current.animate){previous.remove();return;}
+  departing=previous;
+  previous.inert=true;
+  previous.setAttribute('aria-hidden','true');
+  const motion=previous.getAnimations();
+  const offset=motion.length?previous.getBoundingClientRect().top-stage.getBoundingClientRect().top:0;
+  motion.forEach(animation=>animation.cancel());
+  const distance=direction*stage.clientHeight;
+  const timing={duration:380,easing:'cubic-bezier(.32,.72,.24,1)'};
+  previous.animate([{transform:`translateY(${offset}px)`},{transform:`translateY(${-distance}px)`}],timing)
+   .finished.then(()=>previous.remove(),()=>previous.remove());
+  current.animate([{transform:`translateY(${offset+distance}px)`},{transform:'none'}],timing);
+ }
+ function step(direction){
+  const next=index+direction;
+  if(next>=0&&next<films.length)showFilm(next,direction);
+ }
+ function toggleReviews(){
+  const poster=current.querySelector('.hall-poster'),caption=current.querySelector('.hall-caption');
+  const details=current.querySelector('.hall-details');
+  const items=[poster,caption],animate=!reducedMotion()&&poster.animate;
+  const before=animate?items.map(item=>item.getBoundingClientRect()):[];
+  for(const item of [...items,details])item.getAnimations?.().forEach(animation=>animation.cancel());
+  hallDetailsOpen=!hallDetailsOpen;
+  if(!hallDetailsOpen&&details.contains(document.activeElement))poster.focus({preventScroll:true});
+  current.classList.toggle('is-review-open',hallDetailsOpen);
+  poster.setAttribute('aria-expanded',String(hallDetailsOpen));
+  details.hidden=!hallDetailsOpen;
+  alignIndex();
+  if(!animate)return;
+  const timing={duration:300,easing:'cubic-bezier(.22,1,.36,1)'};
+  items.forEach((item,i)=>{
+   const target=item.getBoundingClientRect(),source=before[i];
+   if(!target.width||!target.height)return;
+   item.animate([{transform:`translate(${source.left-target.left}px,${source.top-target.top}px) scale(${source.width/target.width},${source.height/target.height})`},{transform:'none'}],timing);
+  });
+  if(hallDetailsOpen)details.animate([{opacity:0,transform:'translateX(18px)'},{opacity:1,transform:'none'}],timing);
+ }
+ showFilm(index);
+ hall.addEventListener('click',event=>{
+  const jump=event.target.closest('[data-hall-jump]');
+  if(jump){
+   const next=Number(jump.dataset.hallJump);
+   if(next!==index)showFilm(next,Math.sign(next-index));
+   return;
+  }
+  if(!current.contains(event.target))return;
+  if(event.target.closest('.hall-poster'))return toggleReviews();
+  if(event.target.closest('[data-hall-swap]')){
+   const poster=current.querySelector('.hall-poster');
+   const owner=poster.dataset.hallOwner==='puppy'?'jammy':'puppy';
+   poster.dataset.hallOwner=owner;
+   poster.innerHTML=hallPoster(films[index].work,owner,'eager');
+  }
+ });
+ hall.addEventListener('keydown',event=>{
+  if(event.key==='Escape'&&hallDetailsOpen){event.preventDefault();return toggleReviews();}
+  if(event.target.closest('.hall-details,.hall-index'))return;
+  if(!['ArrowUp','ArrowDown','PageUp','PageDown'].includes(event.key))return;
+  event.preventDefault();
+  if(!event.repeat)step(event.key.endsWith('Up')?-1:1);
+ });
+ hall.addEventListener('wheel',event=>{
+  if(event.ctrlKey||Math.abs(event.deltaX)>Math.abs(event.deltaY)||!event.deltaY||event.target.closest('.hall-index'))return;
+  const details=event.target.closest('.hall-details');
+  if(details&&details.scrollHeight>details.clientHeight)return;
+  event.preventDefault();
+  if(event.timeStamp-lastWheel>145){delta=0;wheelUsed=false;}
+  lastWheel=event.timeStamp;
+  if(wheelUsed)return;
+  delta+=event.deltaY*(event.deltaMode===1?16:event.deltaMode===2?hall.clientHeight:1);
+  if(Math.abs(delta)<20)return;
+  wheelUsed=true;
+  step(Math.sign(delta));
+ },{passive:false});
+ stage.addEventListener('touchstart',event=>{touchStart=event.touches.length===1&&!event.target.closest('.hall-details')?event.touches[0]:null;},{passive:true});
+ stage.addEventListener('touchcancel',()=>{touchStart=null;});
+ stage.addEventListener('touchend',event=>{
+  if(!touchStart)return;
+  const touch=event.changedTouches[0],dy=touchStart.clientY-touch.clientY,dx=touchStart.clientX-touch.clientX;
+  touchStart=null;
+  if(Math.abs(dy)<54||Math.abs(dy)<=Math.abs(dx))return;
+  if(event.cancelable)event.preventDefault();
+  step(Math.sign(dy));
+ },{passive:false});
+}
 function posterBackdrop(work,p){const image=personPoster(work,p);return image?.url?'<img class="review-poster" src="'+esc(image.url)+'" alt="" loading="lazy" referrerpolicy="no-referrer">':'';}
 let posterCandidates=[],posterWorkId=null;
 async function openPosterPicker(id){
  const work=state.works.find(w=>w.id===id);if(!work||work.kind!=='movie')return;
  posterWorkId=id;posterCandidates=[];const current=personPoster(work);
- modal('<h2>'+esc(person)+' 的海报</h2><p class="modal-subtitle">'+esc(work.title)+(work.year?' · '+work.year:'')+'</p><div class="poster-search"><input id="poster-query" aria-label="海报搜索片名" value="'+esc(work.title)+'" maxlength="100"><button id="poster-search" class="secondary">搜索</button></div><p id="poster-status" class="form-status"></p><div id="poster-candidates" class="poster-candidates"></div>'+(current?'<div class="current-poster"><img src="'+esc(current.url)+'" alt="当前海报" referrerpolicy="no-referrer"><a href="'+esc(current.sourceUrl)+'" target="_blank" rel="noopener">当前海报来源 ↗</a><button id="poster-remove" class="tiny-button">移除背景</button></div>':''));
+ modal('<h2>'+esc(person)+' 的海报</h2><p class="modal-subtitle">'+esc(work.title)+(work.year?' · '+work.year:'')+'</p><div class="poster-search"><input id="poster-query" aria-label="海报搜索片名" value="'+esc(work.title)+'" maxlength="100"><button id="poster-search" class="secondary">搜索</button><button id="poster-upload" class="secondary">上传本地海报</button><input id="poster-file" type="file" accept="image/jpeg,image/png,image/webp" hidden></div><p id="poster-upload-status" class="form-status" role="status" hidden></p><p id="poster-status" class="form-status"></p><div id="poster-candidates" class="poster-candidates"></div>'+(current?'<div class="current-poster"><img src="'+esc(current.url)+'" alt="当前海报" referrerpolicy="no-referrer">'+(current.sourceUrl?'<a href="'+esc(current.sourceUrl)+'" target="_blank" rel="noopener">当前海报来源 ↗</a>':'<span>本地上传</span>')+'<button id="poster-remove" class="tiny-button">移除背景</button></div>':''));
  await searchPosterCandidates();
 }
 async function searchPosterCandidates(){
@@ -304,6 +583,93 @@ async function searchPosterCandidates(){
 async function savePosterChoice(poster){
  const work=state.works.find(w=>w.id===posterWorkId);if(!work||busy)return;busy=true;
  try{await api('/api/works/'+work.id,'PATCH',{version:work.version,poster});$('#modal').close();await refresh(false);render();toast(poster?'海报已同步到电影档案':'已移除背景');}catch(error){$('#poster-status').textContent=error.message;}finally{busy=false;}
+}
+const imageAccept="image/jpeg,image/png,image/webp";
+async function imageToJpeg(file){
+ if(!imageAccept.split(',').includes(file.type)||!file.size||file.size>20*1024*1024)throw Error('请选择 20 MB 以内的 JPG、PNG 或 WebP 图片。');
+ let bitmap;
+ try{
+  bitmap=await createImageBitmap(file);
+  const canvas=document.createElement('canvas'),context=canvas.getContext('2d');
+  for(const edge of [960,720,540,360]){
+   const scale=Math.min(1,edge/Math.max(bitmap.width,bitmap.height));
+   canvas.width=Math.max(1,Math.round(bitmap.width*scale));
+   canvas.height=Math.max(1,Math.round(bitmap.height*scale));
+   context.fillStyle='#fff';
+   context.fillRect(0,0,canvas.width,canvas.height);
+   context.drawImage(bitmap,0,0,canvas.width,canvas.height);
+   const prefix='data:image/jpeg;base64,',data=canvas.toDataURL('image/jpeg',.82);
+   if(data.startsWith(prefix)&&data.length-prefix.length<=131072)return data.slice(prefix.length);
+  }
+  throw Error('图片压缩后仍过大，请换一张图片。');
+ }finally{bitmap?.close();}
+}
+async function uploadLocalPoster(input){
+ const file=input.files?.[0],work=state.works.find(w=>w.id===posterWorkId);
+ if(!file||!work||busy)return;
+ const status=$('#poster-upload-status'),owner=person;
+ input.value='';status.hidden=false;busy=true;
+ try{
+  status.textContent='正在处理海报…';
+  const jpeg=await imageToJpeg(file);
+  if(!input.isConnected||!$('#modal').open||person!==owner)return;
+  status.textContent='正在保存海报…';
+  await api('/api/posters/local/'+encodeURIComponent(work.id),'POST',{version:work.version,jpeg});
+  if(input.isConnected&&$('#modal').open)$('#modal').close();
+  await refresh(false);render();toast('海报已同步到电影档案');
+ }catch(error){status.textContent=imageUploadError(error);}finally{busy=false;}
+}
+function imageUploadError(error){return error.name==='InvalidStateError'?'无法读取图片，请换一张重试。':error.message;}
+function gameImageInput(workId){
+ return `<div class="game-image-upload"><label class="secondary game-image-action">上传图片<input type="file" accept="${imageAccept}" multiple ${workId?`data-game-upload="${esc(workId)}"`:'id="quick-game-images"'}></label><span class="game-image-status" role="status"></span></div>`;
+}
+async function prepareGameImages(files,remaining=30){
+ if(files.length>Math.min(6,remaining))throw Error(remaining<6?`这个游戏还可上传 ${remaining} 张图片。`:'一次最多选择 6 张图片。');
+ const images=[];
+ for(const file of files)images.push({imageId:crypto.randomUUID(),jpeg:await imageToJpeg(file)});
+ return images;
+}
+async function saveGameImages(workId,pending,owner,progress){
+ const path='/api/games/'+encodeURIComponent(workId)+'/images';
+ while(pending.length){
+  if(person!==owner)throw Error('已切换账号，请重新选择图片。');
+  progress(`还有 ${pending.length} 张待上传…`);
+  await api(path,'POST',pending[0]);
+  pending.shift();
+ }
+}
+const quickImageJobs=new WeakMap(),gameImageRetries=new WeakMap();
+async function uploadGameFiles(input,files){
+ if(busy)return;
+ const container=input.closest('.game-image-upload'),status=container.querySelector('[role=status]');
+ const work=state.works.find(w=>w.id===input.dataset.gameUpload),owner=person;
+ if(!work)return;
+ busy=true;input.disabled=true;
+ const oldRetry=container.querySelector('[data-retry-game-images]');
+ if(oldRetry)oldRetry.remove();
+ let pending=gameImageRetries.get(input),count=0;
+ try{
+  status.textContent='正在处理图片…';
+  if(files)pending=await prepareGameImages(files,30-(work.gameImages?.length||0));
+  if(!pending?.length)return;
+  count=pending.length;
+  gameImageRetries.set(input,pending);
+  await saveGameImages(work.id,pending,owner,text=>status.textContent=text);
+  gameImageRetries.delete(input);
+  await refresh(false);
+  if(page==='game/images')render();
+  if(input.isConnected){
+   status.textContent=`已上传 ${count} 张`;
+   const view=container.parentElement.querySelector('[data-view-game-images]');
+   if(view)view.hidden=false;
+  }
+ }catch(error){
+  status.textContent=imageUploadError(error);
+  if(pending?.length&&gameImageRetries.get(input)===pending){
+   const retry=document.createElement('button');retry.type='button';retry.className='secondary';retry.dataset.retryGameImages='';retry.textContent='重试上传';container.append(retry);
+  }
+  if(count&&pending&&pending.length<count)await refresh(false);
+ }finally{input.value='';input.disabled=false;busy=false;}
 }
 function partnerReviewCard(work,p){
  const review=work.reviews?.[p];
@@ -322,7 +688,7 @@ function flipPartnerReview(button){
 }
 function simpleMovieDetail(work){
 const title=pinnedDay?'<form class="movie-title-form" data-inline-work="'+work.id+'" data-version="'+work.version+'"><span class="title-autosize"><span class="movie-title-measure" aria-hidden="true">'+esc(work.title)+'</span><input name="title" aria-label="电影名" value="'+esc(work.title)+'" maxlength="200" required>'+titleEditOutline()+'</span><button type="submit" aria-label="保存电影名" title="保存电影名">'+visualIcon('check')+'</button><p class="form-error" role="alert"></p></form>':'<h2>'+esc(work.title)+'</h2>';
- const metadata='<div class="movie-meta">'+(work.year?'<span>'+esc(work.year)+'</span>':'')+(work.director?'<span>导演 '+esc(work.director)+'</span>':'')+(work.douban?.id?'<a target="_blank" rel="noopener" href="https://movie.douban.com/subject/'+esc(work.douban.id)+'/">豆瓣'+(work.douban.rating!=null?' '+Number(work.douban.rating).toFixed(1):'')+' ↗</a>':'')+'<button class="poster-picker-button" data-poster-picker="'+work.id+'">'+esc(person)+' 海报</button></div>';
+ const metadata='<div class="movie-meta">'+(work.year?'<span>'+esc(work.year)+'</span>':'')+(work.director?'<span>导演 '+esc(work.director)+'</span>':'')+(work.douban?.id?'<a target="_blank" rel="noopener" href="https://movie.douban.com/subject/'+esc(work.douban.id)+'/">豆瓣'+' ↗</a>':'')+'<button class="poster-picker-button" data-poster-picker="'+work.id+'">'+esc(person)+' 海报</button></div>';
  return '<div class="simple-movie-detail"><div class="movie-header">'+title+metadata+'</div><div class="movie-person-reviews">'+['puppy','jammy'].map(p=>{
   const review=work.reviews?.[p],editable=p===person;
   if(!editable)return partnerReviewCard(work,p);
@@ -337,7 +703,7 @@ function eventDetailHTML(event){
  if(work){if(work.year)facts.push(work.year);if(work.director)facts.push((work.kind==='book'?'作者：':work.kind==='game'?'开发者：':'导演：')+work.director);for(const k of ['genre','country','language','type'])if(work[k])facts.push(work[k]);}
  return '<div class="detail-heading"><span class="detail-glyph">'+eventArtwork(event)+'</span><div><h2>'+esc(event.title)+'</h2>'+(work?.en?'<p class="detail-original">'+esc(work.en)+'</p>':'')+'</div><div class="detail-facts">'+facts.map(f=>'<span>'+esc(f)+'</span>').join('')+'</div></div>'+
  (work?'<div class="detail-reviews">'+['puppy','jammy'].map(p=>{const review=work.reviews?.[p];return '<section><span class="detail-label">'+p+' 的评分与感受</span><strong>'+(review?.hidden?'待揭晓':review?.score!=null?Number(review.score).toFixed(1):'未评分')+'</strong><p>'+esc(review?.hidden?'双方提交后展示':review?.note||'暂无感受')+'</p></section>';}).join('')+
- (work.douban?.id?'<section><span class="detail-label">豆瓣评分</span><a target="_blank" rel="noopener" href="https://movie.douban.com/subject/'+esc(work.douban.id)+'/">'+(work.douban.rating!=null?Number(work.douban.rating).toFixed(1):'查看条目')+' ↗</a></section>':'')+'</div>':'')+
+ '</div>':'')+
  (event.note?'<p class="detail-note"><span class="detail-label">这次的备注</span>'+esc(event.note)+'</p>':'')+
  (chance?'<p class="detail-note">'+esc(chance.owner)+' 获得 '+esc(chance.count)+' 次机会 · 已使用 '+esc(chance.spent)+' 次'+(chance.reason?' · '+esc(chance.reason):'')+'</p>':'')+
  (demand?'<p class="detail-note">'+esc(demand.owner)+' → '+esc(demand.target)+' · '+(demand.state==='done'?'已完成':'已提出要求')+'</p>':'');
@@ -427,14 +793,29 @@ function refreshAxisPaint(scroll,track,center=null){
 }
 function recycleAxisIfNeeded(){
  const scroll=$('.visual-scroll'),track=$('.visual-track');if(recyclingAxis||zoomFrame||!Number(track?.dataset.days)||!scroll?.clientWidth)return;
+ if(nativeAxisScroll===scroll)return;
  const margin=scroll.clientWidth*1.2;
  if(scroll.scrollLeft<margin||scroll.scrollWidth-scroll.scrollLeft-scroll.clientWidth<margin){
   const center=T.index(track.dataset.start)+(scroll.scrollLeft+scroll.clientWidth/2-80)/visualScale;
   rebuildAxisWindow(scroll,track,center);
  }
 }
+function clearNativeAxisScroll(){
+ clearTimeout(nativeAxisIdle);
+ nativeAxisIdle=null;nativeAxisScroll=null;
+}
+function holdNativeAxisScroll(scroll){
+ clearTimeout(nativeAxisIdle);
+ nativeAxisScroll=scroll;
+ nativeAxisIdle=setTimeout(()=>{
+  clearNativeAxisScroll();
+  if(scroll!==$('.visual-scroll'))return;
+  recycleAxisIfNeeded();refreshAxisPaint(scroll,$('.visual-track'));updateVisualRange();
+ },160);
+}
 
 function renderSchedule(reset=false){
+ clearNativeAxisScroll();
  LifeComposer.capture();
  clearDensityGhost();clearAxisProximity();
  finishScheduleEntrance();
@@ -446,12 +827,11 @@ function renderSchedule(reset=false){
  const maxLane=0,monthOffset=90;
  $('#main').innerHTML='<section class="visual-schedule" aria-label="所有内容的混合时间轴"><div class="visual-toolbar">'+
   '<button class="current-date" id="visual-today" aria-label="回到今天 '+today()+'"><span>今天</span><strong>'+today().slice(5).replace('-','.')+'</strong><small>'+today().slice(0,4)+'</small></button>'+
-  '<div class="visual-controls"><button class="icon-control" data-visual-pan="-1" aria-label="向过去移动">'+visualIcon('left')+'</button>'+
-  '<button class="icon-control" data-visual-pan="1" aria-label="向未来移动">'+visualIcon('right')+'</button>'+
+  '<div class="visual-controls">'+
   '<label class="icon-control date-control" aria-label="选择日期">'+visualIcon('calendar')+'<input id="visual-date" type="date" aria-label="跳转日期" value="'+anchor+'"></label>'+
   '<button class="icon-control" id="event-trash" aria-label="日程回收站">'+visualIcon('trash')+'</button>'+
   '</div></div>'+
-  '<div class="visual-scroll" tabindex="0" aria-label="按住空白处左右拖动时间轴"><div class="visual-track" data-start="'+start+'" data-days="'+days+'" data-density="'+(visualScale<29?'compact':'normal')+'" data-detail="'+T.density(visualScale)+'" style="--visual-zoom:'+axisVisualZoom(visualScale)+';--time-scale:'+visualScale+'px;--month-offset:'+monthOffset+'px;width:calc('+days+' * var(--time-scale) + 160px);height:calc(var(--axis-y) + '+(monthOffset+46)+'px * var(--visual-zoom) + 24px);--axis-y:calc(188px + var(--title-space, 0px) + '+(maxLane*46)+'px * var(--visual-zoom))">'+
+  '<div class="visual-scroll" tabindex="0" aria-label="左右滑动时间轴"><div class="visual-track" data-start="'+start+'" data-days="'+days+'" data-density="'+(visualScale<29?'compact':'normal')+'" data-detail="'+T.density(visualScale)+'" style="--visual-zoom:'+axisVisualZoom(visualScale)+';--time-scale:'+visualScale+'px;--month-offset:'+monthOffset+'px;width:calc('+days+' * var(--time-scale) + 160px);height:calc(var(--axis-y) + '+(monthOffset+46)+'px * var(--visual-zoom) + 24px);--axis-y:calc(var(--axis-base, 188px) + var(--axis-title-room, var(--title-space, 0px)) + '+(maxLane*46)+'px * var(--visual-zoom))">'+
   axisMarkup(start,days,center)+'</div></div>'+
   '<div id="event-hover-card" class="event-hover-card" role="tooltip" hidden></div><div class="event-detail-space"><section id="event-detail-row" class="event-detail-row" aria-label="这条日程的完整信息" hidden></section><section id="schedule-plans" aria-label="尚未完成的计划"></section></div></section>';
  $('.visual-track').dataset.aggregate=visualScale<.65?'year':'normal';
@@ -460,30 +840,110 @@ function renderSchedule(reset=false){
  $('.visual-track').style.setProperty?.('--title-space',visualScale>=36?'100px':'0px');
  if(pinnedDay){const candidates=eventsForAxisNode(pinnedDay),pinnedEvent=candidates.find(e=>e.id===selectedDetailId)||candidates[0];if(pinnedEvent)showEventDetail(pinnedEvent);else{pinnedDay=null;selectedDetailId=null;renderSchedulePlans();}}else renderSchedulePlans();const scroller=$('.visual-scroll');if(scroller&&typeof scroller.scrollLeft==='number'){
   scroller.scrollLeft=Math.max(0,80+(center-window.start)*visualScale-scroller.clientWidth/2);
-  scroller.addEventListener('scroll',()=>{if(!recyclingAxis){recycleAxisIfNeeded();refreshAxisPaint(scroller,$('.visual-track'));updateVisualRange();if(!window.CinemaPixel||activeDay)hideEventHover();visualScrollLeft=scroller.scrollLeft;}},{passive:true});updateVisualRange();
+  scroller.addEventListener('touchstart',()=>{stopAxisMotion();stopZoomMotion();holdNativeAxisScroll(scroller);},{passive:true});
+  scroller.addEventListener('touchmove',()=>holdNativeAxisScroll(scroller),{passive:true});
+  scroller.addEventListener('scroll',()=>{
+   if(recyclingAxis)return;
+   if(nativeAxisScroll===scroller)holdNativeAxisScroll(scroller);
+   else{recycleAxisIfNeeded();updateVisualRange();}
+   refreshAxisPaint(scroller,$('.visual-track'));
+   if(!window.CinemaPixel||activeDay)hideEventHover();
+   visualScrollLeft=scroller.scrollLeft;
+  },{passive:true});
+  updateVisualRange();
  }
  animateScheduleEntrance();
 }
-const columns=[['title','片名',270],['poster','海报',108],['type','内容',85],['genre','类型',140],['status','状态',90],['puppy','puppy的评分',110],['jammy','Jammy 评分',110],['douban','豆瓣评分',95],['year','年份',75],['dates','日程记录',170],['language','语言',100],['people','参与人',100]];
+const columns=[['title','片名',292],['type','内容',85],['genre','类型',140],['status','状态',90],['puppy','puppy的评分',110],['jammy','Jammy 评分',110],['year','年份',75],['dates','日程记录',176],['language','语言',100],['people','参与人',100]];
 function libraryItems(){return state.works.filter(w=>w.kind===page&&!!w.deleted===showTrash&&(libraryFilter==='all'||w.status===libraryFilter)&&(!librarySearch||(w.title+' '+w.en).toLowerCase().includes(librarySearch.toLowerCase()))&&(libraryYear==='all'||(libraryYear==='new'?w.year>=2010:w.year<2010&&w.year!=null))&&(libraryGenre==='all'||w.genre===libraryGenre)&&(libraryScore==='all'||(w.reviews?.[person]?.score!=null&&w.reviews[person].score>=Number(libraryScore)))).sort((a,b)=>sort==='year'?(b.year||0)-(a.year||0):sort==='title'?a.title.localeCompare(b.title,'zh'):0);}
-function renderLibrary(){const entries=libraryItems(),all=state.works.filter(w=>w.kind===page&&!w.deleted);selected=new Set([...selected].filter(id=>entries.some(w=>w.id===id)));const col=columns.filter(c=>!hiddenColumns.has(c[0])&&(page==='movie'||!['douban','language','type','poster'].includes(c[0])));const genres=[...new Set(all.map(w=>w.genre).filter(Boolean))];
- $('#main').innerHTML=heading(icons[page],labels[page],page==='movie'?'电影、剧集与动漫 · 同一个片单，独立评分':page==='book'?'一起读，也可以各自读。每本书只记一份。':'玩过不必通关，感受不用写长。',`<button class="dark-button" data-quick-kind="${page}">＋ 添加${labels[page]}</button>`)+`<div class="tools"><div class="chips">${['all','want','active','done'].map(s=>`<button data-library-filter="${s}" class="${s===libraryFilter?'active':''}">${s==='all'?'全部':statusLabel(page,s)}</button>`).join('')}</div><span class="spacer"></span><input id="library-search" aria-label="搜索${labels[page]}" placeholder="搜索名称" value="${esc(librarySearch)}"><select id="library-year" aria-label="年份筛选"><option value="all">全部年份</option><option value="new" ${libraryYear==='new'?'selected':''}>2010 年后</option><option value="old" ${libraryYear==='old'?'selected':''}>2010 年前</option></select><select id="library-genre" aria-label="类型筛选"><option value="all">全部类型</option>${genres.map(g=>`<option ${g===libraryGenre?'selected':''}>${esc(g)}</option>`).join('')}</select><select id="library-score" aria-label="个人评分筛选"><option value="all">我的评分</option>${[6,7,8,9].map(n=>`<option value="${n}" ${libraryScore===String(n)?'selected':''}>${n} 分以上</option>`).join('')}</select><select id="library-sort" aria-label="排序"><option value="default">排序</option><option value="year" ${sort==='year'?'selected':''}>年份 ↓</option><option value="title" ${sort==='title'?'selected':''}>名称 A–Z</option></select><button id="columns-toggle" class="tiny-button">☷ 显示列</button><button id="trash-toggle" class="tiny-button">${showTrash?'返回片单':'回收站'}</button></div>${showColumns?`<div class="column-menu">${columns.filter(c=>c[0]!=='title').map(c=>`<label><input type="checkbox" data-column="${c[0]}" ${hiddenColumns.has(c[0])?'':'checked'}> ${c[1]}</label>`).join('')}</div>`:''}<div class="selection-tools"><button id="selection-toggle">${selectMode?'取消选择':'☑ 选择'}</button><button class="danger" id="bulk-delete" ${selected.size?'':'disabled'}>${showTrash?'批量恢复':'批量删除'} (${selected.size})</button>${selectMode?'<button data-select="all">全选</button><button data-select="invert">反选</button><button data-select="clear">清空</button>':'<span class="muted">点评分填写，点作品查看资料和日程</span>'}</div>${entries.length?`<div class="table-wrap"><table class="library-table"><colgroup>${selectMode?'<col style="width:36px">':''}${col.map(c=>`<col style="width:${c[2]}px">`).join('')}</colgroup><thead><tr>${selectMode?'<th>选</th>':''}${col.map(c=>`<th>${c[0]==='title'?(page==='movie'?'Aa　片名':page==='book'?'Aa　书名':'Aa　游戏'):esc(c[1])}</th>`).join('')}</tr></thead><tbody>${entries.map(w=>`<tr>${selectMode?`<td><input type="checkbox" data-select-work="${w.id}" aria-label="选择${esc(w.title)}" ${selected.has(w.id)?'checked':''}></td>`:''}${col.map(c=>`<td class="${c[0]==='title'?'name-cell':''}">${libraryCell(w,c[0])}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`:`<div class="empty-state"><h3>${showTrash?'回收站是空的':all.length?'没有匹配的作品':page==='book'?'下一本想一起读什么？':page==='game'?'下一局，一起玩什么？':'还没有作品'}</h3><p>${showTrash?'删除的作品可在这里恢复。':'在日程里记一次，这里就会出现，不用重复填写。'}</p>${!showTrash?`<button class="secondary" data-quick-kind="${page}">＋ 记一笔${labels[page]}</button>`:''}</div>`}<div class="summary"><span>计数 ${entries.length}</span><span>评分满分 10 分 · 精确到 0.1</span><span>作品档案与日程共用数据</span></div>`;
+function renderLibrary(){const entries=libraryItems(),all=state.works.filter(w=>w.kind===page&&!w.deleted);selected=new Set([...selected].filter(id=>entries.some(w=>w.id===id)));const col=columns.filter(c=>!hiddenColumns.has(c[0])&&(page==='movie'||!['language','type'].includes(c[0])));const genres=[...new Set(all.map(w=>w.genre).filter(Boolean))];
+ const content=`<div class="tools"><div class="chips">${['all','want','active','done'].map(s=>`<button data-library-filter="${s}" class="${s===libraryFilter?'active':''}">${s==='all'?'全部':statusLabel(page,s)}</button>`).join('')}</div><input id="library-search" aria-label="搜索${labels[page]}" placeholder="搜索名称或原名" value="${esc(librarySearch)}"><span class="spacer"></span><div class="library-refinements${libraryRefinementsOpen?' is-open':''}"><button type="button" id="library-refinement-toggle" class="secondary library-refinement-toggle" aria-controls="library-refinement-fields" aria-expanded="${libraryRefinementsOpen}">筛选</button><div class="library-refinement-fields" id="library-refinement-fields"><select id="library-year" aria-label="年份筛选"><option value="all">全部年份</option><option value="new" ${libraryYear==='new'?'selected':''}>2010 年后</option><option value="old" ${libraryYear==='old'?'selected':''}>2010 年前</option></select><select id="library-genre" aria-label="类型筛选"><option value="all">全部类型</option>${genres.map(g=>`<option ${g===libraryGenre?'selected':''}>${esc(g)}</option>`).join('')}</select><select id="library-score" aria-label="个人评分筛选"><option value="all">我的评分</option>${[6,7,8,9].map(n=>`<option value="${n}" ${libraryScore===String(n)?'selected':''}>${n} 分以上</option>`).join('')}</select><select id="library-sort" aria-label="排序"><option value="default">默认排序</option><option value="year" ${sort==='year'?'selected':''}>年份 ↓</option><option value="title" ${sort==='title'?'selected':''}>名称 A–Z</option></select><span class="tools-actions"><button id="columns-toggle" class="tiny-button">☷ 显示列</button><button id="trash-toggle" class="tiny-button">${showTrash?'返回片单':'回收站'}</button></span></div></div></div>${showColumns?`<div class="column-menu">${columns.filter(c=>c[0]!=='title').map(c=>`<label><input type="checkbox" data-column="${c[0]}" ${hiddenColumns.has(c[0])?'':'checked'}> ${c[1]}</label>`).join('')}</div>`:''}<div class="selection-tools"><button id="selection-toggle">${selectMode?'取消选择':'☑ 选择'}</button><button class="danger" id="bulk-delete" ${selected.size?'':'disabled'}>${showTrash?'批量恢复':'批量删除'} (${selected.size})</button>${selectMode?'<button data-select="all">全选</button><button data-select="invert">反选</button><button data-select="clear">清空</button>':''}</div>${entries.length?`${libraryTable(entries,col)}`:`<div class="empty-state"><h3>${showTrash?'回收站是空的':all.length?'没有匹配的作品':page==='book'?'下一本想一起读什么？':page==='game'?'下一局，一起玩什么？':'还没有作品'}</h3>${!showTrash?`<button class="secondary" data-quick-kind="${page}">＋ 记一笔${labels[page]}</button>`:''}</div>`}<div class="summary"><span>计数 ${entries.length}</span></div>`;
+ if(page==='movie'||page==='game'){
+  const previous=$('.movie-panel-list'),table=$('.movie-panel .table-wrap');
+  const [top,left]=previous?[previous.scrollTop,table?.scrollLeft||0]:movieListScroll;
+  const panel=libraryPanel(page,false);
+  panel.innerHTML=`<div class="movie-panel-list">${content}</div>`;
+  panel.firstElementChild.scrollTop=top;
+  const nextTable=panel.querySelector('.table-wrap');
+  if(nextTable)nextTable.scrollLeft=left;
+  return;
+ }
+ $('#main').innerHTML=heading(icons[page],labels[page],`<button class="dark-button" data-quick-kind="${page}">＋ 添加${labels[page]}</button>`)+content;
 }
-function libraryCell(w,key){const dates=visibleEvents().filter(e=>e.workId===w.id).sort((a,b)=>a.date.localeCompare(b.date));if(key==='poster')return '<div class="library-poster-pair">'+['puppy','jammy'].map(p=>{const image=personPoster(w,p);return '<span><small>'+p+'</small><button class="library-poster" '+(p===person?'data-poster-picker="'+w.id+'"':'disabled')+' aria-label="'+p+' 的'+esc(w.title)+'海报">'+(image?.url?'<img src="'+esc(image.url)+'" alt="'+p+' 海报" loading="lazy" referrerpolicy="no-referrer">':visualIcon('plus'))+'</button></span>';}).join('')+'</div>';if(key==='title')return `<button class="work-name" data-work="${w.id}">${esc(w.title)}<span class="original-name">${esc(w.en)}</span></button>`;if(key==='status')return `<button class="cell-button" data-work="${w.id}"><span class="badge ${w.status}">${statusLabel(w.kind,w.status)}${w.finished?' · 已结束':''}</span></button>`;if(key==='puppy'||key==='jammy'){const r=w.reviews[key];return `<button class="cell-button ${r.score==null?'empty-score':''}" data-work="${w.id}" data-review-focus="${key}">${r.hidden?'待揭晓':r.score!=null?r.score.toFixed(1):'—'}</button>`;}if(key==='douban')return w.douban?.id?`<a title="${esc(w.douban.ratingNote||'来源快照，非实时')}" href="https://movie.douban.com/subject/${w.douban.id}/" target="_blank" rel="noopener">${w.douban.rating!=null?w.douban.rating.toFixed(1):'查看豆瓣'} ↗</a>`:'<span class="muted">未关联</span>';if(key==='dates')return `<button class="cell-button" data-work="${w.id}">${dates.map(e=>e.date.slice(5)+(e.state==='plan'?' ○':'')).join('、')||'—'}</button>`;if(key==='people')return peopleText(w.participants);if(key==='genre')return w.genre?`<span class="genre-text">${esc(w.genre)}</span>`:'<span class="muted">—</span>';return `<button class="cell-button" data-work="${w.id}">${esc(w[key]||'—')}</button>`;}
+function libraryTable(entries,visibleColumns){
+ return `<div class="table-wrap"><table class="library-table" role="table" aria-label="${labels[page]}片单">
+  <colgroup>${selectMode?'<col style="width:36px">':''}${visibleColumns.map(([, ,width])=>`<col style="width:${width}px">`).join('')}</colgroup>
+  <thead role="rowgroup"><tr role="row">${selectMode?'<th scope="col" role="columnheader">选</th>':''}${visibleColumns.map(([key,label])=>
+   `<th scope="col" role="columnheader">${key==='title'?'Aa　'+(page==='movie'?'片名':page==='book'?'书名':'游戏'):esc(label)}</th>`).join('')}</tr></thead>
+  <tbody role="rowgroup">${entries.map(work=>`<tr role="row">
+   ${selectMode?`<td role="cell" data-library-cell="select"><label><input type="checkbox" data-select-work="${esc(work.id)}" aria-label="选择${esc(work.title)}" ${selected.has(work.id)?'checked':''}></label></td>`:''}
+   ${visibleColumns.map(([key,label])=>`<td role="cell" data-library-cell="${key}"${key==='title'?' class="name-cell"':''}>
+    ${['year','dates','puppy','jammy'].includes(key)?`<span class="library-cell-label">${key==='puppy'||key==='jammy'?key:esc(label)}</span>`:''}${libraryCell(work,key)}</td>`).join('')}</tr>`).join('')}</tbody>
+ </table></div>`;
+}
+function libraryCell(w,key){const dates=visibleEvents().filter(e=>e.workId===w.id).sort((a,b)=>a.date.localeCompare(b.date));if(key==='title')return `<button class="work-name" data-work="${w.id}">${esc(w.title)}<span class="original-name">${esc(w.en)}</span></button>`;if(key==='status')return `<button class="cell-button" data-work="${w.id}"><span class="badge ${w.status}">${statusLabel(w.kind,w.status)}${w.finished?' · 已结束':''}</span></button>`;if(key==='puppy'||key==='jammy'){const r=w.reviews[key];return `<button class="cell-button ${r.score==null?'empty-score':''}" data-work="${w.id}" data-review-focus="${key}">${r.hidden?'待揭晓':r.score!=null?r.score.toFixed(1):'—'}</button>`;}if(key==='dates')return `<button class="cell-button" data-work="${w.id}">${dates.map(e=>e.date.slice(5)+(e.state==='plan'?' ○':'')).join('、')||'—'}</button>`;if(key==='people')return peopleText(w.participants);if(key==='genre')return w.genre?`<span class="genre-text">${esc(w.genre)}</span>`:'<span class="muted">—</span>';return `<button class="cell-button" data-work="${w.id}">${esc(w[key]||'—')}</button>`;}
 function balance(p){return state.chances.filter(c=>c.owner===p).reduce((n,c)=>n+c.count-c.spent,0);}
-function renderPunishments(){const pending=state.demands.filter(d=>d.state==='requested'),done=state.demands.filter(d=>d.state==='done');$('#main').innerHTML=heading('◇','惩罚','你们约定的小账本。机会不过期，使用后留记录。','<button class="dark-button" id="grant-open">＋ 记一次机会</button>')+`<div class="punishment-balance">${['puppy','jammy'].map(p=>`<section class="balance-panel"><div><h3>${p} → ${p==='puppy'?'jammy':'puppy'}</h3><p>未使用的机会 · 不过期、不取消</p><button class="secondary tiny-button" data-use-chance="${p}" ${p!==person||!balance(p)?'disabled':''}>提出要求</button>${p!==person?'<span class="muted"> 切换本人身份后使用</span>':''}</div><div class="number">${balance(p)}<span class="muted"> 次</span></div></section>`).join('')}</div><h3 class="section-heading">已提出要求 <span class="muted">${pending.length}</span></h3><div class="demands">${pending.map(d=>demandCard(d)).join('')||'<p class="muted">还没有待完成的要求。</p>'}</div><h3 class="section-heading">已完成 <span class="muted">${done.length}</span></h3><div class="demands">${done.map(d=>demandCard(d)).join('')||'<p class="muted">完成后会留在这里，也会出现在日程。</p>'}</div><h3 class="section-heading">机会获得记录</h3>${state.chances.length?state.chances.map(c=>`<div class="plan-row"><span class="muted">${c.date}</span><span class="title">${c.owner} 获得 ${c.count} 次机会${c.reason?' · '+esc(c.reason):''}</span><span class="muted">已用 ${c.spent} 次</span></div>`).join(''):'<p class="muted">点右上角记一次即可，不需要写原因。</p>'}`;}
-function demandCard(d){return `<section class="demand-card"><span class="badge ${d.state==='done'?'done':'active'}">${d.state==='done'?'已完成':'已提出要求'}</span><span class="muted">　${d.owner} → ${d.target}</span><p>${esc(d.title)}</p><footer><span>${d.date} · 消耗 1 次机会</span>${d.state==='requested'?`<button class="secondary" data-complete-demand="${d.id}" ${d.target!==person?'disabled':''}>${d.target===person?'✓ 完成了':'等待 '+d.target+' 完成'}</button>`:''}</footer></section>`;}
-function renderStats(){const year=new Date().getFullYear(),events=visibleEvents().filter(e=>e.state==='done'&&e.date.startsWith(String(year))),works=state.works.filter(w=>!w.deleted),unique=new Set(events.map(e=>e.workId).filter(Boolean));$('#main').innerHTML=heading('▥',year+' 年度回顾','依据实际做过的日程记录，不把计划算作完成。')+`<div class="stats-grid">${[['已做记录',events.length],['一起做过',events.filter(e=>e.participants===3).length],['不同作品',unique.size],['完成要求',state.demands.filter(d=>d.state==='done'&&d.completedAt?.startsWith(String(year))).length]].map(([label,n])=>`<section class="stat-panel"><span class="muted">${label}</span><strong>${n}</strong></section>`).join('')}</div><h3>每个月留下的记录</h3><div class="stats-bars">${Array.from({length:12},(_,i)=>{const count=events.filter(e=>Number(e.date.slice(5,7))===i+1).length;return `<div class="bar"><span>${count}</span><i style="height:${Math.max(2,count*12)}px"></i>${i+1}月</div>`;}).join('')}</div><div class="summary">${['movie','book','game','other'].map(k=>`<span>${icons[k]} ${labels[k]} ${events.filter(e=>e.kind===k).length} 次</span>`).join('')}</div><h3 class="section-heading">我们给过的评分</h3><div class="punishment-balance">${['puppy','jammy'].map(p=>{const scores=works.map(w=>w.reviews[p]).filter(r=>!r.hidden&&r.score!=null);return `<section class="balance-panel"><div><h3>${p}</h3><p>${scores.length} 个当前可见评分 · 未揭晓不计入</p></div><div class="number">${scores.length?(scores.reduce((n,r)=>n+r.score,0)/scores.length).toFixed(1):'—'}</div></section>`;}).join('')}</div><h3 class="section-heading">这一年的作品</h3>${works.filter(w=>unique.has(w.id)).map(w=>`<div class="plan-row"><span style="color:${colors[w.kind]}">${icons[w.kind]}</span><button class="title" data-work="${w.id}">${esc(w.title)}</button><span class="muted">${labels[w.kind]}</span></div>`).join('')}`;}
-function modal(content){hideEventHover();$('#modal').innerHTML=`<div class="modal-body"><button class="close-modal" id="close-modal" aria-label="关闭">×</button>${content}</div>`;$('#modal').showModal();}
-function participantsButtons(){return `<div class="segmented">${[['puppy',1],['jammy',2]].map(([p,n])=>`<button type="button" class="participant-button ${quickPeople&n?'active':''}" data-person-bit="${n}" aria-pressed="${!!(quickPeople&n)}">${p==='puppy'?'P':'J'}　${p}</button>`).join('')}<span class="muted" style="padding:7px">默认一起，可点头像切换</span></div>`;}
+function renderPunishments(){const pending=state.demands.filter(d=>d.state==='requested'),done=state.demands.filter(d=>d.state==='done');$('#main').innerHTML=heading('◇','惩罚','<div class="movie-heading-actions"><button type="button" class="secondary" data-page="punishment/evidence">证据</button><button class="dark-button" id="grant-open">＋ 记一次机会</button></div>')+`<div class="punishment-balance">${['puppy','jammy'].map(p=>`<section class="balance-panel"><div><h3>${p} → ${p==='puppy'?'jammy':'puppy'}</h3><p>未使用的机会</p><button class="secondary tiny-button" data-use-chance="${p}" ${p!==person||!balance(p)?'disabled':''}>提出要求</button>${p!==person?'<span class="muted"> 切换本人身份后使用</span>':''}</div><div class="number">${balance(p)}<span class="muted"> 次</span></div></section>`).join('')}</div><h3 class="section-heading">已提出要求 <span class="muted">${pending.length}</span></h3><div class="demands">${pending.map(d=>demandCard(d)).join('')||'<p class="muted">还没有待完成的要求。</p>'}</div><h3 class="section-heading">已完成 <span class="muted">${done.length}</span></h3><div class="demands">${done.map(d=>demandCard(d)).join('')||'<p class="muted">暂无已完成的要求。</p>'}</div><h3 class="section-heading">机会获得记录</h3>${state.chances.length?state.chances.map(c=>`<div class="plan-row"><span class="muted">${c.date}</span><span class="title">${c.owner} 获得 ${c.count} 次机会${c.reason?' · '+esc(c.reason):''}</span><span class="muted">已用 ${c.spent} 次</span></div>`).join(''):'<p class="muted">暂无机会记录。</p>'}`;}
+function renderEvidencePanel(){
+ $('#main').innerHTML=heading('◇','惩罚','<button type="button" class="secondary" data-page="punishment">返回惩罚</button>')+'<div class="movie-panel is-showing-posters" id="evidence-panel"></div>';
+ return $('#evidence-panel');
+}
+function evidenceStatus(d){return d.state==='done'?'已完成':d.evidence?.length?'待确认':'待上传证据';}
+function evidenceUpload(d){
+ if(d.state==='done'||d.target!==person||(d.evidence?.length||0)>=18)return '';
+ return `<div class="game-image-upload evidence-upload"><label class="secondary game-image-action">上传证据<input type="file" accept="${imageAccept}" multiple data-evidence-upload="${esc(d.id)}"></label><span class="game-image-status" role="status"></span></div>`;
+}
+function demandCard(d){
+ const count=d.evidence?.length||0;
+ return `<section class="demand-card" data-demand-card="${esc(d.id)}"><span class="badge ${d.state==='done'?'done':count?'active':'want'}">${evidenceStatus(d)}</span><span class="muted">　${d.owner} → ${d.target}</span><p>${esc(d.title)}</p><footer><span>${d.date||'日期待定'}</span><div class="evidence-actions">${evidenceUpload(d)}${count?`<button class="secondary" data-view-evidence="${esc(d.id)}">查看证据 · ${count}</button>`:''}</div></footer></section>`;
+}
+function evidenceDetails(d,image){
+ return `<section class="hall-review evidence-review"><header><h2>证据详情</h2><span class="badge ${d.state==='done'?'done':'active'}">${evidenceStatus(d)}</span></header><p>${esc(d.title)}</p><p class="muted">${d.target} 上传 · ${new Date(image.uploadedAt).toLocaleDateString('zh-CN',{timeZone:'Asia/Shanghai'})}</p>${d.state!=='done'&&d.owner===person?`<button type="button" class="dark-button" data-complete-demand="${esc(d.id)}" data-evidence-version="${d.version}">确认完成</button>`:''}</section>`;
+}
+const evidenceRetries=new WeakMap();
+async function uploadEvidenceFiles(input,files){
+ if(busy)return;
+ const modalWasOpen=$('#modal').contains(input),id=input.dataset.evidenceUpload,owner=person;
+ const d=state.demands.find(item=>item.id===id);
+ if(!d)return;
+ const container=input.closest('.evidence-upload'),status=container.querySelector('[role=status]');
+ let pending=evidenceRetries.get(input);
+ container.querySelector('[data-retry-evidence]')?.remove();
+ busy=true;input.disabled=true;
+ try{
+  status.textContent='正在处理图片…';
+  if(files){
+   const remaining=18-(d.evidence?.length||0);
+   if(files.length>Math.min(3,remaining))throw Error(remaining<3?`还可上传 ${remaining} 张证据。`:'一次最多上传 3 张证据。');
+   pending=[];
+   for(const file of files)pending.push({imageId:crypto.randomUUID(),jpeg:await imageToJpeg(file)});
+   evidenceRetries.set(input,pending);
+  }
+  if(!pending?.length||owner!==person)return;
+  status.textContent='正在上传…';
+  await api('/api/demands/'+encodeURIComponent(id)+'/evidence','POST',{images:pending});
+  evidenceRetries.delete(input);
+  await refresh(false);
+  if(page==='punishment')render();
+  if(modalWasOpen&&input.isConnected)openDemand(id);
+  toast('证据已上传，等待对方确认');
+ }catch(error){
+  status.textContent=imageUploadError(error);
+  if(pending?.length&&evidenceRetries.get(input)===pending){
+   const retry=document.createElement('button');retry.type='button';retry.className='secondary';retry.dataset.retryEvidence='';retry.textContent='重试上传';container.append(retry);
+  }
+ }finally{input.value='';input.disabled=false;busy=false;}
+}
+function renderStats(){const year=new Date().getFullYear(),events=visibleEvents().filter(e=>e.state==='done'&&e.date.startsWith(String(year))),works=state.works.filter(w=>!w.deleted),unique=new Set(events.map(e=>e.workId).filter(Boolean));$('#main').innerHTML=heading('▥',year+' 年度回顾')+`<div class="stats-grid">${[['已做记录',events.length],['一起做过',events.filter(e=>e.participants===3).length],['不同作品',unique.size],['完成要求',state.demands.filter(d=>d.state==='done'&&d.completedAt?.startsWith(String(year))).length]].map(([label,n])=>`<section class="stat-panel"><span class="muted">${label}</span><strong>${n}</strong></section>`).join('')}</div><h3>每个月留下的记录</h3><div class="stats-bars">${Array.from({length:12},(_,i)=>{const count=events.filter(e=>Number(e.date.slice(5,7))===i+1).length;return `<div class="bar"><span>${count}</span><i style="height:${Math.max(2,count*12)}px"></i>${i+1}月</div>`;}).join('')}</div><div class="summary">${['movie','book','game','other'].map(k=>`<span>${icons[k]} ${labels[k]} ${events.filter(e=>e.kind===k).length} 次</span>`).join('')}</div><h3 class="section-heading">我们给过的评分</h3><div class="punishment-balance">${['puppy','jammy'].map(p=>{const scores=works.map(w=>w.reviews[p]).filter(r=>!r.hidden&&r.score!=null);return `<section class="balance-panel"><div><h3>${p}</h3><p>${scores.length} 个可见评分</p></div><div class="number">${scores.length?(scores.reduce((n,r)=>n+r.score,0)/scores.length).toFixed(1):'—'}</div></section>`;}).join('')}</div><h3 class="section-heading">这一年的作品</h3>${works.filter(w=>unique.has(w.id)).map(w=>`<div class="plan-row"><span style="color:${colors[w.kind]}">${icons[w.kind]}</span><button class="title" data-work="${w.id}">${esc(w.title)}</button><span class="muted">${labels[w.kind]}</span></div>`).join('')}`;}
+function modal(content){hideEventHover();const dialog=$('#modal');dialog.removeAttribute?.('aria-labelledby');dialog.innerHTML=`<div class="modal-body"><button class="close-modal" id="close-modal" aria-label="关闭">×</button>${content}</div>`;dialog.showModal();}
 function openQuickCategory(d=today()){
  searchAbort?.abort();searchSequence++;quickDate=d;quickKind=null;
  modal('<h2>做什么？</h2><p class="modal-subtitle">'+esc(d)+'</p><div class="quick-category-grid">'+
  ['movie','book','game','other','punishment'].map(k=>'<button type="button" data-quick-category="'+k+'"><span>'+eventArtwork({kind:k})+'</span>'+labels[k]+'</button>').join('')+'</div>');
 }
-function openQuick(kind=page==='book'||page==='game'?page:'movie',d=today(),workId=''){searchAbort?.abort();searchSequence++;candidateSource=null;selectedDouban=null;candidates=[];quickKind=kind;quickPeople=3;quickDate=d;quickState=d>today()?'plan':'done';if(kind==='punishment'){modal(`<button type="button" class="quick-back" id="quick-back">‹ 返回选择</button><h2>惩罚</h2><p class="modal-subtitle">${esc(d)}</p><div class="segmented"><button type="button" id="quick-grant">＋ 获得一次机会</button><button type="button" id="quick-demand" ${balance(person)?'':'disabled'}>提出要求（剩 ${balance(person)} 次）</button></div>`);return;}modal(`<button type="button" class="quick-back" id="quick-back">‹ 返回选择</button><h2>${labels[kind]}</h2><p class="modal-subtitle">只选必要的，感受以后再写。</p><form id="quick-form"><div id="quick-content"></div><div class="form-group"><label>哪一天</label><div class="segmented">${[[-1,'昨天'],[0,'今天'],[1,'明天']].map(([n,l])=>`<button type="button" data-date-preset="${n}" class="${shift(today(),n)===d?'active':''}">${l}</button>`).join('')}</div><input name="date" id="quick-date" aria-label="记录日期" type="date" value="${d}" required style="margin-top:10px"></div><div class="form-group"><label>一起还是各自</label><div id="participant-options">${participantsButtons()}</div></div><div id="quick-state-options" class="form-group"><label>计划 / 已做</label><div class="segmented"><button type="button" data-event-state="plan" class="${quickState==='plan'?'active':''}">○ 想做</button><button type="button" data-event-state="done" class="${quickState==='done'?'active':''}">✓ 做了</button></div></div><details id="quick-note"><summary>再写一点（可不填）</summary><textarea name="note" rows="2" maxlength="2000" placeholder="一句话备注" style="width:100%;margin-top:10px"></textarea></details><p class="form-error" role="alert"></p><div class="form-footer"><span class="muted">一份记录，多处展示</span><button type="submit" class="dark-button">保存</button></div></form>`);quickContent(workId);}
-function quickContent(workId=''){candidateSource=null;selectedDouban=null;const kind=quickKind;if(kind==='punishment'){$('#quick-content').innerHTML=`<div class="form-group"><label>记录机会或要求</label><div class="segmented"><button type="button" id="quick-grant">＋ 获得一次机会</button><button type="button" id="quick-demand" ${balance(person)?'':'disabled'}>提出要求（剩 ${balance(person)} 次）</button></div><p class="muted" style="margin-top:12px">点击后只填必要信息，完成的要求自动显示在日程。</p></div>`;$('#quick-form [type=submit]').hidden=true;$('#quick-state-options').hidden=true;return;}$('#quick-form [type=submit]').hidden=false;$('#quick-state-options').hidden=false;
- const options=state.works.filter(w=>w.kind===kind&&!w.deleted);if(kind==='game'){const recent=id=>visibleEvents().filter(e=>e.workId===id).map(e=>e.date).sort().at(-1)||'';options.sort((a,b)=>recent(b.id).localeCompare(recent(a.id)));}$('#quick-content').innerHTML=kind==='other'?'<div class="form-group"><label for="event-title">什么事</label><input id="event-title" name="title" required maxlength="160" placeholder="例如：散步、做饭、出门逛逛"></div>':`<div class="form-group"><label for="work-select">选一个${labels[kind]}</label>${kind==='game'?`<div class="game-reuse-tags">${options.map(w=>`<button type="button" data-reuse-game="${esc(w.id)}" aria-pressed="${w.id===workId}" class="game-reuse-tag ${w.id===workId?'active':''}">${esc(w.title)}</button>`).join('')}<button type="button" class="game-reuse-tag ${!workId?'active':''}" data-reuse-game="" aria-pressed="${!workId}">＋ 新游戏</button></div>`:''}<select id="work-select" name="workId" ${kind==='game'?'hidden':''}><option value="">＋ 新${kind==='book'?'书':kind==='game'?'游戏':'作品'}</option>${options.map(w=>`<option value="${w.id}" ${w.id===workId?'selected':''}>${esc(w.title)}${w.year?' · '+w.year:''}　${statusLabel(kind,w.status)}</option>`).join('')}</select></div><div id="new-work-fields" ${workId?'hidden':''}><div class="form-group"><label for="new-work-title">${kind==='book'?'书名':kind==='game'?'游戏名':'片名'}</label><input id="new-work-title" name="workTitle" maxlength="160" ${workId?'':'required'} placeholder="只需填名称，其他可稍后补充"></div>${kind==='movie'?'<div class="segmented"><button type="button" data-source-search="douban">豆瓣查找版本</button><button type="button" data-source-search="wiki">查找并补全资料</button></div><p class="form-status" id="lookup-status">查找后点选正确版本；找不到也能直接保存。</p><div id="source-candidates" class="candidate-list"></div>':''}<details><summary>作品资料（可不填）</summary><div class="metadata-grid" style="margin-top:12px">${[['en','原名 / 英文名'],['year','年份'],['director',kind==='book'?'作者':kind==='game'?'开发者':'导演'],['genre','类型标签'],['language','语言'],['country','地区']].map(([key,label])=>`<label>${label}<input name="${key}" ${key==='year'?'type="number" min="1000" max="2100"':'maxlength="200"'}></label>`).join('')}<label>内容类型<select name="type"><option>${labels[kind]}</option>${kind==='movie'?'<option>剧集</option><option>动漫</option><option>纪录片</option>':''}</select></label></div></details></div>`;
+function openQuick(kind=page==='book'||page==='game'?page:'movie',d=today(),workId=''){searchAbort?.abort();searchSequence++;candidateSource=null;selectedDouban=null;candidates=[];quickKind=kind;quickPeople=3;quickDate=d;quickState=d>today()?'plan':'done';if(kind==='punishment'){modal(`<button type="button" class="quick-back" id="quick-back">‹ 返回选择</button><h2>惩罚</h2><p class="modal-subtitle">${esc(d)}</p><div class="segmented"><button type="button" id="quick-grant">＋ 获得一次机会</button><button type="button" id="quick-demand" ${balance(person)?'':'disabled'}>提出要求（剩 ${balance(person)} 次）</button></div>`);return;}modal(`<button type="button" class="quick-back" id="quick-back">‹ 返回选择</button><h2>${labels[kind]}</h2><form id="quick-form"><div id="quick-content"></div><div class="form-group"><label>哪一天</label><div class="segmented">${[[-1,'昨天'],[0,'今天'],[1,'明天']].map(([n,l])=>`<button type="button" data-date-preset="${n}" class="${shift(today(),n)===d?'active':''}">${l}</button>`).join('')}</div><input name="date" id="quick-date" aria-label="记录日期" type="date" value="${d}" required style="margin-top:10px"></div><div id="quick-state-options" class="form-group"><label>计划 / 已做</label><div class="segmented"><button type="button" data-event-state="plan" class="${quickState==='plan'?'active':''}">○ 想做</button><button type="button" data-event-state="done" class="${quickState==='done'?'active':''}">✓ 做了</button></div></div><details id="quick-note"><summary>备注</summary><textarea name="note" rows="2" maxlength="2000" placeholder="一句话备注" style="width:100%;margin-top:10px"></textarea></details>${kind==='game'?gameImageInput():''}<p class="form-error" role="alert"></p><div class="form-footer"><button type="submit" class="dark-button">保存</button></div></form>`);quickContent(workId);}
+function quickContent(workId=''){candidateSource=null;selectedDouban=null;const kind=quickKind;if(kind==='punishment'){$('#quick-content').innerHTML=`<div class="form-group"><label>记录机会或要求</label><div class="segmented"><button type="button" id="quick-grant">＋ 获得一次机会</button><button type="button" id="quick-demand" ${balance(person)?'':'disabled'}>提出要求（剩 ${balance(person)} 次）</button></div></div>`;$('#quick-form [type=submit]').hidden=true;$('#quick-state-options').hidden=true;return;}$('#quick-form [type=submit]').hidden=false;$('#quick-state-options').hidden=false;
+ const options=state.works.filter(w=>w.kind===kind&&!w.deleted);if(kind==='game'){const recent=id=>visibleEvents().filter(e=>e.workId===id).map(e=>e.date).sort().at(-1)||'';options.sort((a,b)=>recent(b.id).localeCompare(recent(a.id)));}$('#quick-content').innerHTML=kind==='other'?'<div class="form-group"><label for="event-title">什么事</label><input id="event-title" name="title" required maxlength="160" placeholder="例如：散步、做饭、出门逛逛"></div>':`<div class="form-group">${kind!=='game'||options.length?`<label for="${kind==='game'?'new-work-title':'work-select'}">${kind==='game'?'已有游戏':'作品'}</label>`: ''}${kind==='game'&&options.length?`<div class="game-reuse-tags">${options.map(w=>`<button type="button" data-reuse-game="${esc(w.id)}" aria-pressed="${w.id===workId}" class="game-reuse-tag ${w.id===workId?'active':''}">${esc(w.title)}</button>`).join('')}<button type="button" class="game-reuse-tag ${!workId?'active':''}" data-reuse-game="" aria-pressed="${!workId}">＋ 新游戏</button></div>`:''}<select id="work-select" name="workId" ${kind==='game'?'hidden':''}><option value="">＋ 新${kind==='book'?'书':kind==='game'?'游戏':'作品'}</option>${options.map(w=>`<option value="${w.id}" ${w.id===workId?'selected':''}>${esc(w.title)}${w.year?' · '+w.year:''}　${statusLabel(kind,w.status)}</option>`).join('')}</select></div><div id="new-work-fields" ${workId?'hidden':''}><div class="form-group"><label for="new-work-title">${kind==='book'?'书名':kind==='game'?'游戏名':'片名'}</label><input id="new-work-title" name="workTitle" maxlength="160" ${workId?'':'required'}></div>${kind==='movie'?'<div class="segmented"><button type="button" data-source-search="douban">豆瓣查找版本</button><button type="button" data-source-search="wiki">查找并补全资料</button></div><p class="form-status" id="lookup-status">查找后点选正确版本；找不到也能直接保存。</p><div id="source-candidates" class="candidate-list"></div>':''}<details><summary>作品资料</summary><div class="metadata-grid" style="margin-top:12px">${[['en','原名 / 英文名'],['year','年份'],['director',kind==='book'?'作者':kind==='game'?'开发者':'导演'],['genre','类型标签'],['language','语言'],['country','地区']].map(([key,label])=>`<label>${label}<input name="${key}" ${key==='year'?'type="number" min="1000" max="2100"':'maxlength="200"'}></label>`).join('')}<label>内容类型<select name="type"><option>${labels[kind]}</option>${kind==='movie'?'<option>剧集</option><option>动漫</option><option>纪录片</option>':''}</select></label></div></details></div>`;
 }
 function selectQuickGame(id){
  const work=state.works.find(w=>w.id===id&&w.kind==='game'&&!w.deleted);if(id&&!work)return;
@@ -491,27 +951,72 @@ function selectQuickGame(id){
  document.querySelectorAll('[data-reuse-game]').forEach(b=>{const active=b.dataset.reuseGame===(work?.id||'');b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active));});
  candidateSource=null;selectedDouban=null;
 }
-async function searchSource(mode){const q=$('#new-work-title').value.trim();if(!q)return $('#lookup-status').textContent='先填片名，再点击查找。';searchAbort?.abort();searchAbort=new AbortController();const version=++searchSequence;candidateSource=null;candidates=[];$('#source-candidates').innerHTML='';$('#lookup-status').textContent='查找中…';try{const r=await fetch((mode==='douban'?'/api/douban/search?q=':'/api/metadata/search?q=')+encodeURIComponent(q),{signal:searchAbort.signal,headers:preview?{'X-Preview-Person':person}:{}});const data=await r.json();if(version!==searchSequence)return;if(!r.ok)throw Error(data.error);candidates=(data.results||[]).map(c=>({...c,source:mode}));$('#lookup-status').textContent=data.notice||'请选择正确版本。';$('#source-candidates').innerHTML=candidates.map((c,i)=>`<button type="button" class="candidate" data-source-candidate="${i}"><strong>${esc(c.title)} · ${esc(c.year||'年份待补充')}</strong><small>${esc(c.en||'')}　${esc(c.director||'导演暂未获取')}</small></button>`).join('');}catch(e){if(e.name!=='AbortError'&&version===searchSequence)$('#lookup-status').textContent='暂时查不到，可以手动保存；不代表影片不存在。';}}
+async function searchSource(mode){const q=$('#new-work-title').value.trim();if(!q)return $('#lookup-status').textContent='先填片名，再点击查找。';searchAbort?.abort();searchAbort=new AbortController();const version=++searchSequence;candidateSource=null;candidates=[];$('#source-candidates').innerHTML='';$('#lookup-status').textContent='查找中…';try{const r=await fetch((mode==='douban'?'/api/douban/search?q=':'/api/metadata/search?q=')+encodeURIComponent(q),{signal:searchAbort.signal,headers:preview?{'X-Preview-Person':person}:{}});const data=await r.json();if(version!==searchSequence)return;if(!r.ok)throw Error(data.error);candidates=(data.results||[]).map(c=>({...c,source:mode}));$('#lookup-status').textContent=data.notice||'请选择正确版本。';$('#source-candidates').innerHTML=candidates.map((c,i)=>`<button type="button" class="candidate" data-source-candidate="${i}"><strong>${esc(c.title)} · ${esc(c.year||'年份待补充')}</strong><small>${esc(c.en||'')}　${esc(c.director||'导演暂未获取')}</small></button>`).join('');}catch(e){if(e.name!=='AbortError'&&version===searchSequence)$('#lookup-status').textContent='未找到资料，可以手动保存。';}}
 function chooseSource(index){const c=candidates[index];if(!c)return;const form=$('#quick-form'),n=normalizeFilmMetadata(c);const currentYear=form.elements.year.value;if(currentYear&&n.year&&Number(currentYear)!==n.year){$('#lookup-status').textContent='年份不一致，请先核对版本。';return;}candidateSource={...c};if(c.source==='douban')selectedDouban={...c};for(const key of ['en','year','director','genre','language','country'])if(!form.elements[key].value&&n[key]!=null)form.elements[key].value=n[key];if(c.type&&form.elements.type)form.elements.type.value=c.type;$('#source-candidates').innerHTML='';$('#lookup-status').textContent=c.source==='douban'?'已关联这个豆瓣版本，缺失资料可继续补全。':'已填入空白资料，不改变豆瓣关联。';}
-async function saveQuick(form){const values=Object.fromEntries(new FormData(form)),payload={kind:quickKind,date:values.date,participants:quickPeople,state:quickState,note:values.note||''};if(values.workId)payload.workId=values.workId;else if(quickKind==='other')payload.title=values.title;else{payload.workTitle=values.workTitle;for(const key of ['en','year','director','genre','language','country','type'])payload[key]=values[key];if(selectedDouban)payload.douban={id:selectedDouban.id,rating:selectedDouban.rating??null,checkedAt:selectedDouban.checkedAt||'',ratingNote:selectedDouban.notice||'豆瓣资料快照，非实时'};if(candidateSource?.nameSourceUrl)payload.nameSourceUrl=candidateSource.nameSourceUrl;}await mutate('/api/events','POST',payload);}
-function openEvent(id){const e=state.events.find(e=>e.id===id);if(!e)return;if(e.demandId)return openDemand(e.demandId);if(e.chanceId){const c=state.chances.find(c=>c.id===e.chanceId);return modal(`<h2>${esc(e.title)}</h2><p class="modal-subtitle">${e.date} · 机会不会过期或取消</p><p class="muted">${esc(c?.reason||'没有额外备注')} · 已使用 ${c?.spent||0} 次</p><button class="secondary" data-page="punishment">查看机会账本</button>`);}quickPeople=e.participants;modal(`<h2>${esc(e.title)}</h2><p class="modal-subtitle">${icons[e.kind]} ${labels[e.kind]} · ${peopleText(e.participants)} · ${e.state==='plan'?'仍是计划，不自动完成':'做过的记录'}</p><form id="event-form" data-id="${id}"><div class="form-group"><label>日期</label><input name="date" type="date" required value="${e.date}"></div><div class="form-group"><label>参与人</label><div id="participant-options">${participantsButtons()}</div></div><div class="form-group"><label>状态</label><select name="state"><option value="plan" ${e.state==='plan'?'selected':''}>○ 想做</option><option value="done" ${e.state==='done'?'selected':''}>✓ 做了</option></select></div><div class="form-group"><label>备注（可选）</label><textarea name="note" rows="2" maxlength="2000">${esc(e.note)}</textarea></div><p class="form-error" role="alert"></p><div class="form-footer"><button type="button" class="danger tiny-button" data-delete-event="${id}">移到回收站</button><button class="dark-button" type="submit">保存修改</button></div></form>${e.workId?`<button class="tiny-button" data-work="${e.workId}">查看作品与评分 ↗</button>`:''}`);}
-function openWork(id,focus){const w=state.works.find(w=>w.id===id);if(!w)return;const mine=w.reviews[person],partner=person==='puppy'?'jammy':'puppy',other=w.reviews[partner];modal(`<h2>${esc(w.title)}</h2><p class="modal-subtitle">${esc(w.en)}${w.year?' · '+w.year:''} · ${labels[w.kind]}</p>${w.douban?.id?`<a class="work-detail-link" href="https://movie.douban.com/subject/${w.douban.id}/" target="_blank" rel="noopener">豆瓣 ${w.douban.rating!=null?w.douban.rating.toFixed(1)+' 分':'查看条目'} ↗</a><p class="muted">${esc(w.douban.ratingNote||'资料快照，非实时')}</p>`:''}<div class="tools"><select id="work-status" data-work-id="${id}" aria-label="作品状态">${['want','active','done'].map(s=>`<option value="${s}" ${s===w.status?'selected':''}>${statusLabel(w.kind,s)}</option>`).join('')}</select>${w.kind==='game'?`<label class="muted"><input type="checkbox" id="work-finished" data-work-id="${id}" ${w.finished?'checked':''}> 已结束（不一定通关）</label>`:''}<button class="secondary tiny-button" data-record-work="${id}">＋ 再记一次</button></div><label class="reveal-switch"><input type="checkbox" id="work-reveal" data-work-id="${id}" ${w.reveal?'checked':''}> 评分和感受先隐藏，双方提交后揭晓</label><div class="review-grid"><section class="review-panel"><h3>${person} 的评价</h3><form id="review-form" data-work-id="${id}"><label class="muted" for="my-score">评分 · 可不填</label><input id="my-score" name="score" type="number" min="0" max="10" step="0.1" placeholder="0–10 分" value="${mine.score??''}"><textarea name="note" rows="3" maxlength="2000" placeholder="一句也可以，留空也可以">${esc(mine.note||'')}</textarea>${w.reveal?`<label class="muted" style="display:block;margin-top:12px"><input name="submitted" type="checkbox" ${mine.submitted?'checked':''}> 我写完了，提交揭晓</label>`:''}<p class="form-error" role="alert"></p><button class="secondary" type="submit">保存我的评价</button></form></section><section class="review-panel"><h3>${partner} 的评价</h3>${other.hidden?`<div class="locked">◇ ${other.submitted?'已提交，等待你写完':'还没提交，暂不展示内容'}</div>`:`<div class="rating">${other.score!=null?other.score.toFixed(1):'—'} <span class="muted">/ 10</span></div><p>${esc(other.note||'还没写感受。')}</p>`}</section></div><details><summary>修改作品资料</summary><form id="work-form" data-work-id="${id}"><div class="metadata-grid" style="margin-top:12px">${[['title','名称'],['en','原名 / 英文名'],['year','年份'],['director',w.kind==='book'?'作者':'导演 / 开发者'],['genre','类型'],['language','语言']].map(([k,l])=>`<label>${l}<input name="${k}" value="${esc(w[k]??'')}" ${k==='year'?'type="number" min="1000" max="2100"':'maxlength="200"'} ${k==='title'?'required':''}></label>`).join('')}</div><p class="form-error" role="alert"></p><button class="secondary" type="submit">保存资料</button></form>${w.nameSourceUrl?`<a class="muted" href="${esc(w.nameSourceUrl)}" target="_blank" rel="noopener">名称资料来源 ↗</a>`:''}</details><div class="record-history"><h3>关联日程</h3>${visibleEvents().filter(e=>e.workId===id).map(e=>`<button data-event="${e.id}">${e.date}　${e.state==='plan'?'○ 计划':'✓ 做了'}　${peopleText(e.participants)}</button>`).join('')||'<p class="muted">还没有记录。</p>'}</div>`);if(focus===person)$('#my-score').focus();}
-function openGrant(){requestId=null;modal(`<h2>记一次机会</h2><p class="modal-subtitle">机会不会过期，使用时才扣除。</p><form id="grant-form"><div class="form-row"><div class="form-group"><label>谁获得</label><select name="owner"><option ${person==='puppy'?'selected':''}>puppy</option><option ${person==='jammy'?'selected':''}>jammy</option></select></div><div class="form-group"><label>几次</label><input name="count" type="number" min="1" max="20" step="1" value="1" required></div></div><div class="form-group"><label>日期</label><input name="date" type="date" value="${quickDate||today()}" required></div><details><summary>原因（可不填）</summary><input name="reason" maxlength="500" placeholder="例如：约定、小游戏输了"></details><p class="form-error" role="alert"></p><div class="form-footer"><span class="muted">默认对另一人使用</span><button class="dark-button" type="submit">记下机会</button></div></form>`);}
-function openDemand(id){if(id){const d=state.demands.find(d=>d.id===id);if(!d)return;modal(`<h2>这次的要求</h2><p class="modal-subtitle">${d.owner} → ${d.target} · ${d.date}</p>${demandCard(d)}<p class="muted" style="margin-top:20px">提出时已消耗 1 次机会，完成不会再次扣除。</p>`);return;}requestId=crypto.randomUUID();modal(`<h2>提出一个要求</h2><p class="modal-subtitle">${person} → ${person==='puppy'?'jammy':'puppy'} · 目前有 ${balance(person)} 次机会</p><form id="demand-form"><div class="form-group"><label>希望做什么</label><input name="title" maxlength="500" required placeholder="写一句具体要求"></div><div class="form-group"><label>哪一天</label><input name="date" type="date" value="${quickDate||today()}" required></div><p class="form-error" role="alert"></p><div class="form-footer"><span class="muted">提出后消耗 1 次，并显示在日程</span><button class="dark-button" type="submit">提出要求</button></div></form>`);}
-function renderLogin(){navigationLogin();$('#main').innerHTML=`<section class="login-panel"><h1>我们的记录</h1><p class="muted">仅 puppy 和 jammy 可以进入。</p><form id="login-form"><div class="form-group"><label>账号</label><select name="person"><option>puppy</option><option>jammy</option></select></div><div class="form-group"><label>密码</label><input name="password" type="password" required autocomplete="current-password" maxlength="200"></div><p class="form-error" role="alert"></p><button class="dark-button" type="submit">登录</button><p class="muted" style="margin-top:12px">登录后保持 30 天，不开放注册。</p></form></section>`;}
+async function saveQuick(form){const values=Object.fromEntries(new FormData(form)),payload={kind:quickKind,date:values.date,participants:3,state:quickState,note:values.note||''};if(values.workId)payload.workId=values.workId;else if(quickKind==='other')payload.title=values.title;else{payload.workTitle=values.workTitle;for(const key of ['en','year','director','genre','language','country','type'])payload[key]=values[key];if(selectedDouban)payload.douban={id:selectedDouban.id,rating:selectedDouban.rating??null,checkedAt:selectedDouban.checkedAt||'',ratingNote:selectedDouban.notice||'豆瓣资料快照，非实时'};if(candidateSource?.nameSourceUrl)payload.nameSourceUrl=candidateSource.nameSourceUrl;}const images=form.querySelector('#quick-game-images');
+ if(images&&(images.files.length||quickImageJobs.has(form)))return saveQuickGameWithImages(form,payload,images);
+ await mutate('/api/events','POST',payload);
+}
+async function saveQuickGameWithImages(form,payload,input){
+ if(busy)return;
+ const status=input.closest('.game-image-upload').querySelector('[role=status]'),error=form.querySelector('.form-error'),submit=form.querySelector('[type=submit]');
+ const owner=person;
+ let job=quickImageJobs.get(form);
+ busy=true;submit.disabled=true;error.textContent='';
+ try{
+  if(!job){
+   const existing=state.works.find(w=>w.id===payload.workId)?.gameImages?.length||0;
+   status.textContent='正在处理图片…';
+   const pending=await prepareGameImages([...input.files],30-existing);
+   if(!form.isConnected||person!==owner)return;
+   const event=await api('/api/events','POST',payload);
+   job={workId:event.workId,pending};
+   quickImageJobs.set(form,job);
+  }
+  await saveGameImages(job.workId,job.pending,owner,text=>status.textContent=text);
+  quickImageJobs.delete(form);
+  if(form.isConnected)$('#modal').close();
+  await refresh(false);render();toast('日程和图片已保存');
+ }catch(failure){
+  error.textContent=(job?'日程已保存。':'')+imageUploadError(failure);
+  status.textContent='';
+  if(job){
+   input.disabled=true;submit.textContent='重试上传图片';
+   await refresh(false);render();
+  }
+ }finally{submit.disabled=false;busy=false;}
+}
+function openEvent(id){const e=state.events.find(e=>e.id===id);if(!e)return;if(e.demandId)return openDemand(e.demandId);if(e.chanceId){const c=state.chances.find(c=>c.id===e.chanceId);return modal(`<h2>${esc(e.title)}</h2><p class="modal-subtitle">${e.date} · 机会不会过期或取消</p><p class="muted">${c?.reason?esc(c.reason)+' · ':''}已使用 ${c?.spent||0} 次</p><button class="secondary" data-page="punishment">查看机会账本</button>`);}modal(`<h2>${esc(e.title)}</h2><p class="modal-subtitle">${icons[e.kind]} ${labels[e.kind]} · ${peopleText(e.participants)} · ${e.state==='plan'?'想做':'做过的记录'}</p><form id="event-form" data-id="${id}"><div class="form-group"><label>日期</label><input name="date" type="date" required value="${e.date}"></div><div class="form-group"><label>状态</label><select name="state"><option value="plan" ${e.state==='plan'?'selected':''}>○ 想做</option><option value="done" ${e.state==='done'?'selected':''}>✓ 做了</option></select></div><div class="form-group"><label>备注（可选）</label><textarea name="note" rows="2" maxlength="2000">${esc(e.note)}</textarea></div><p class="form-error" role="alert"></p><div class="form-footer"><button type="button" class="danger tiny-button" data-delete-event="${id}">移到回收站</button><button class="dark-button" type="submit">保存修改</button></div></form>${e.workId?`<button class="tiny-button" data-work="${e.workId}">查看作品与评分 ↗</button>`:''}`);}
+function openWork(id,focus){const w=state.works.find(w=>w.id===id);if(!w)return;const mine=w.reviews[person],partner=person==='puppy'?'jammy':'puppy',other=w.reviews[partner];modal(`<h2>${esc(w.title)}</h2><p class="modal-subtitle">${esc(w.en)}${w.year?' · '+w.year:''} · ${labels[w.kind]}</p>${w.douban?.id?`<a class="work-detail-link" href="https://movie.douban.com/subject/${w.douban.id}/" target="_blank" rel="noopener">豆瓣条目 ↗</a>`:''}${w.kind==='game'?`<div class="game-image-tools">${gameImageInput(w.id)}<button type="button" class="secondary" data-view-game-images="${esc(w.id)}" ${w.gameImages?.length?'':'hidden'}>浏览图片</button></div>`: ''}<div class="tools"><select id="work-status" data-work-id="${id}" aria-label="作品状态">${['want','active','done'].map(s=>`<option value="${s}" ${s===w.status?'selected':''}>${statusLabel(w.kind,s)}</option>`).join('')}</select>${w.kind==='game'?`<label class="muted"><input type="checkbox" id="work-finished" data-work-id="${id}" ${w.finished?'checked':''}> 已结束</label>`:''}<button class="secondary tiny-button" data-record-work="${id}">＋ 再记一次</button></div><label class="reveal-switch"><input type="checkbox" id="work-reveal" data-work-id="${id}" ${w.reveal?'checked':''}> 评分和感受先隐藏，双方提交后揭晓</label><div class="review-grid"><section class="review-panel"><h3>${person} 的评价</h3><form id="review-form" data-work-id="${id}"><label class="muted" for="my-score">评分 · 可不填</label><input id="my-score" name="score" type="number" min="0" max="10" step="0.1" placeholder="0–10 分" value="${mine.score??''}"><textarea name="note" rows="3" maxlength="2000" placeholder="感想">${esc(mine.note||'')}</textarea>${w.reveal?`<label class="muted" style="display:block;margin-top:12px"><input name="submitted" type="checkbox" ${mine.submitted?'checked':''}> 我写完了，提交揭晓</label>`:''}<p class="form-error" role="alert"></p><button class="secondary" type="submit">保存我的评价</button></form></section><section class="review-panel"><h3>${partner} 的评价</h3>${other.hidden?`<div class="locked">◇ ${other.submitted?'已提交，等待你写完':'还没提交，暂不展示内容'}</div>`:`<div class="rating">${other.score!=null?other.score.toFixed(1):'—'} <span class="muted">/ 10</span></div><p>${esc(other.note||'还没写感受。')}</p>`}</section></div><details><summary>修改作品资料</summary><form id="work-form" data-work-id="${id}"><div class="metadata-grid" style="margin-top:12px">${[['title','名称'],['en','原名 / 英文名'],['year','年份'],['director',w.kind==='book'?'作者':'导演 / 开发者'],['genre','类型'],['language','语言']].map(([k,l])=>`<label>${l}<input name="${k}" value="${esc(w[k]??'')}" ${k==='year'?'type="number" min="1000" max="2100"':'maxlength="200"'} ${k==='title'?'required':''}></label>`).join('')}</div><p class="form-error" role="alert"></p><button class="secondary" type="submit">保存资料</button></form>${w.nameSourceUrl?`<a class="muted" href="${esc(w.nameSourceUrl)}" target="_blank" rel="noopener">名称资料来源 ↗</a>`:''}</details><div class="record-history"><h3>关联日程</h3>${visibleEvents().filter(e=>e.workId===id).map(e=>`<button data-event="${e.id}">${e.date}　${e.state==='plan'?'○ 计划':'✓ 做了'}　${peopleText(e.participants)}</button>`).join('')||'<p class="muted">还没有记录。</p>'}</div>`);if(focus===person)$('#my-score').focus();}
+function openGrant(){requestId=null;modal(`<h2>记一次机会</h2><form id="grant-form"><div class="form-row"><div class="form-group"><label>谁获得</label><select name="owner"><option ${person==='puppy'?'selected':''}>puppy</option><option ${person==='jammy'?'selected':''}>jammy</option></select></div><div class="form-group"><label>几次</label><input name="count" type="number" min="1" max="20" step="1" value="1" required></div></div><div class="form-group"><label>日期</label><input name="date" type="date" value="${quickDate||today()}" required></div><details><summary>原因（可不填）</summary><input name="reason" maxlength="500" placeholder="例如：约定、小游戏输了"></details><p class="form-error" role="alert"></p><div class="form-footer"><span class="muted">默认对另一人使用</span><button class="dark-button" type="submit">记下机会</button></div></form>`);}
+function openDemand(id){if(id){const d=state.demands.find(d=>d.id===id);if(!d)return;modal(`<h2>这次的要求</h2><p class="modal-subtitle">${d.owner} → ${d.target} · ${d.date}</p>${demandCard(d)}`);return;}requestId=crypto.randomUUID();modal(`<h2>提出一个要求</h2><p class="modal-subtitle">${person} → ${person==='puppy'?'jammy':'puppy'} · 目前有 ${balance(person)} 次机会</p><form id="demand-form"><div class="form-group"><label>希望做什么</label><input name="title" maxlength="500" required placeholder="写一句具体要求"></div><div class="form-group"><label>哪一天</label><input name="date" type="date" value="${quickDate||today()}" required></div><p class="form-error" role="alert"></p><div class="form-footer"><span class="muted">提出后消耗 1 次，并显示在日程</span><button class="dark-button" type="submit">提出要求</button></div></form>`);}
+function renderLogin(){window.CinemaAppearance?.setAccount(null);stopHallIndexObserver();navigationLogin();if(!identityLogin){$('#main').innerHTML=`<section class="login-panel"><h1>我们的记录</h1><p class="muted">仅 puppy 和 jammy 可以进入。</p><form id="login-form"><div class="form-group"><label>账号</label><select name="person"><option>puppy</option><option>jammy</option></select></div><div class="form-group"><label>密码</label><input name="password" type="password" required autocomplete="current-password" maxlength="200"></div><p class="form-error" role="alert"></p><button class="dark-button" type="submit">登录</button><p class="muted" style="margin-top:12px">登录后保持 30 天，不开放注册。</p></form></section>`;return;}$('#main').innerHTML=`<section class="login-panel"><h1>我们的记录</h1><p class="muted">选择你的身份进入。</p><div class="identity-picker"><button type="button" class="dark-button identity-card" data-login="puppy"><span class="avatar">P</span><span>puppy</span></button><button type="button" class="dark-button identity-card" data-login="jammy"><span class="avatar j">J</span><span>jammy</span></button></div><p class="form-error" role="alert"></p><p class="muted" style="margin-top:12px">选择后保持登录 30 天。</p></section>`;}
 function navigationLogin(){$('#identity').innerHTML='';$('#preview').innerHTML='';}
 async function runAction(fn){try{await fn();}catch(e){toast(e.message);}}
-document.addEventListener('click',event=>{const b=event.target.closest('button');if(!b)return;runAction(async()=>{
+document.addEventListener('click',event=>{const b=event.target.closest('button');if(!b)return;runAction(async()=>{ if(b.dataset.login){try{const result=await api('/api/login','POST',{person:b.dataset.login});return enterAccount(result);}catch(e){const el=$('#main .form-error');if(el)el.textContent=e.message;return;}}
  if(b.hasAttribute('data-composer'))return LifeComposer.click(b);
  if(b.hasAttribute('data-clear-rating')){clearMovieRating(b.closest('.movie-rating'));return;}
  if(b.id==='unpin-day'){hideEventHover(true);document.querySelectorAll('[data-day-group]').forEach(el=>el.classList.remove('is-pinned'));return;}
  if(b.dataset.dayGroup)return toggleDayPin(b.dataset.dayGroup,b);
  if(b.dataset.visualEvent||b.dataset.pinEvent){const e=visibleEvents().find(e=>e.id===(b.dataset.visualEvent||b.dataset.pinEvent));if(e){const group=pinnedDay||activeDay;pinDay(group&&eventsForAxisNode(group).some(item=>item.id===e.id)?group:e.date,b,e.id);highlightDayEvent(e.id);}return;}
+
+ if(b.hasAttribute('data-retry-game-images'))return uploadGameFiles(b.closest('.game-image-upload').querySelector('input'));
+ if(b.dataset.viewGameImages){
+  const work=state.works.find(w=>w.id===b.dataset.viewGameImages);
+  hallWorkId=work?.gameImages?.[0]?.id||null;hallDetailsOpen=false;
+  $('#modal').close();return go('game/images');
+ }
  if(b.dataset.page){$('#modal').close();return go(b.dataset.page);}
- if(b.id==='switch-person'){LifeComposer.reset();hideEventHover(true);person=person==='puppy'?'jammy':'puppy';$('#modal').close();return refresh();}
+ if(b.dataset.hallDate){
+  $('#modal').close();
+  go('schedule');
+  return centerAxisDate(b.dataset.hallDate);
+ }
+ if(b.id==='switch-person'){LifeComposer.reset();hideEventHover(true);const previous=person;person=person==='puppy'?'jammy':'puppy';$('#modal').close();let session;try{session=await api('/api/session');}catch(error){if(person)person=previous;throw error;}return enterAccount(session);}
  if(b.id==='logout'){await api('/api/logout','POST',{});person=null;return renderLogin();}
  if(b.id==='close-modal')return $('#modal').close();
  if(b.dataset.posterPicker)return openPosterPicker(b.dataset.posterPicker);
+ if(b.id==='poster-upload')return $('#poster-file').click();
  if(b.id==='poster-search')return searchPosterCandidates();
  if(b.hasAttribute('data-poster-choice'))return savePosterChoice(posterCandidates[Number(b.dataset.posterChoice)]);
  if(b.id==='poster-remove')return savePosterChoice(null);
@@ -522,9 +1027,7 @@ document.addEventListener('click',event=>{const b=event.target.closest('button')
  if(b.id==='quick-back')return openQuickCategory(quickDate);
  if(b.dataset.quickCategory)return openQuick(b.dataset.quickCategory,quickDate);
  if(b.dataset.datePreset){quickDate=shift(today(),Number(b.dataset.datePreset));$('#quick-date').value=quickDate;document.querySelectorAll('[data-date-preset]').forEach(el=>el.classList.toggle('active',el===b));return;}
- if(b.dataset.personBit){const next=quickPeople^Number(b.dataset.personBit);if(!next)return toast('至少留一位参与人');quickPeople=next;$('#participant-options').innerHTML=participantsButtons();return;}
  if(b.dataset.eventState){quickState=b.dataset.eventState;document.querySelectorAll('[data-event-state]').forEach(el=>el.classList.toggle('active',el===b));return;}
- if(b.dataset.visualPan){const scroll=$('.visual-scroll');if(scroll)glideAxis(scroll.scrollLeft+Number(b.dataset.visualPan)*Math.max(320,scroll.clientWidth*.75));return;}
  if(b.dataset.month)return centerAxisMonth(b.dataset.month);
  if(b.id==='visual-today')return centerAxisDate(today());
  if(b.dataset.zoomStep)return zoomAxis((zoomFrame?zoomTarget:visualScale)*Math.pow(1.4,Number(b.dataset.zoomStep)));
@@ -538,6 +1041,12 @@ document.addEventListener('click',event=>{const b=event.target.closest('button')
  if(b.dataset.markDone){const e=state.events.find(e=>e.id===b.dataset.markDone);return mutate('/api/events/'+e.id,'PATCH',{version:e.version,state:'done',date:e.date||today(),dateIntent:'dated'},false);}
  if(b.dataset.deleteEvent){const e=state.events.find(e=>e.id===b.dataset.deleteEvent);modal(`<h2>移除这条日程？</h2><p class="modal-subtitle">${esc(e.title)} · ${e.date}</p><p class="muted">作品档案和评分不会删除，可以在日程回收站恢复。</p><p class="form-error"></p><div class="form-footer"><button id="close-modal">取消</button><button class="dark-button" data-confirm-event-delete="${e.id}">移到回收站</button></div>`);return;}
  if(b.dataset.confirmEventDelete){const e=state.events.find(e=>e.id===b.dataset.confirmEventDelete);return mutate('/api/events/'+e.id,'PATCH',{version:e.version,deleted:true});}
+ if(b.id==='library-refinement-toggle'){
+  libraryRefinementsOpen=!libraryRefinementsOpen;
+  b.setAttribute('aria-expanded',String(libraryRefinementsOpen));
+  b.closest('.library-refinements').classList.toggle('is-open',libraryRefinementsOpen);
+  return;
+ }
  if(b.dataset.libraryFilter){libraryFilter=b.dataset.libraryFilter;return renderLibrary();}
  if(b.id==='columns-toggle'){showColumns=!showColumns;return renderLibrary();}
  if(b.id==='trash-toggle'){showTrash=!showTrash;selected.clear();return renderLibrary();}
@@ -550,23 +1059,45 @@ document.addEventListener('click',event=>{const b=event.target.closest('button')
  if(b.id==='grant-open'||b.id==='quick-grant'){if(b.id==='grant-open')quickDate=today();return openGrant();}
  if(b.dataset.useChance||b.id==='quick-demand'){if(b.dataset.useChance)quickDate=today();return openDemand();}
  if(b.dataset.demandOpen)return openDemand(b.dataset.demandOpen);
- if(b.dataset.completeDemand){const d=state.demands.find(d=>d.id===b.dataset.completeDemand);return mutate('/api/demands/'+d.id,'PATCH',{version:d.version});}
+ if(b.hasAttribute('data-retry-evidence'))return uploadEvidenceFiles(b.closest('.evidence-upload').querySelector('input'));
+ if(b.dataset.viewEvidence){
+  const d=state.demands.find(item=>item.id===b.dataset.viewEvidence);
+  if(!d?.evidence?.length)return;
+  hallWorkId=d.id+':'+d.evidence[0].id;
+  if($('#modal').open)$('#modal').close();
+  return go('punishment/evidence');
+ }
+ if(b.dataset.completeDemand){
+  const path='/api/demands/'+encodeURIComponent(b.dataset.completeDemand);
+  if(busy)return;
+  busy=true;b.disabled=true;
+  try{await api(path,'PATCH',{version:Number(b.dataset.evidenceVersion)});await refresh();toast('已确认完成');}
+  catch(error){await refresh().catch(()=>{});toast(error.message);}
+  finally{busy=false;b.disabled=false;}
+  return;
+ }
  if(b.id==='export-shared'){const data=await api('/api/export'),blob=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'})),a=document.createElement('a');a.href=blob;a.download='shared-life-'+today()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(blob),1000);return;}
  if(b.id==='import-old'){const storage=Object.fromEntries(['gongying.addedFilms.v1','gongying.filmEdits.v1','gongying.deletedFilms.v1','gongying.hiddenColumns'].map(k=>[k,localStorage.getItem(k)]));if(!storage['gongying.addedFilms.v1']&&!storage['gongying.filmEdits.v1']&&!storage['gongying.deletedFilms.v1'])return toast('当前浏览器没有额外的旧记录，十部电影已保留。');modal('<h2>迁移旧浏览器记录</h2><p class="modal-subtitle">把当前浏览器的电影新增记录、评分编辑和回收站状态迁到共享服务。旧数据不会清除；建议先打开 /backup.html 导出备份。</p><p class="form-error"></p><div class="form-footer"><button id="close-modal">取消</button><button id="confirm-import" class="dark-button">确认迁移</button></div>');return;}
  if(b.id==='confirm-import'){const storage=Object.fromEntries(['gongying.addedFilms.v1','gongying.filmEdits.v1','gongying.deletedFilms.v1','gongying.hiddenColumns'].map(k=>[k,localStorage.getItem(k)]));return mutate('/api/import-legacy','POST',{storage});}
  });});
 document.addEventListener('submit',event=>{event.preventDefault();const f=event.target;runAction(async()=>{
+ if(f.id==='login-form'){try{const result=await api('/api/login','POST',Object.fromEntries(new FormData(f)));return enterAccount(result);}catch(e){$('#main .form-error').textContent=e.message;return;}}
  if(f.dataset.inlineEvent||f.dataset.inlineReview||f.dataset.inlineWork)return saveInlineDay(f);
  if(f.id==='quick-form')return f.hasAttribute('data-composer-form')?LifeComposer.save(f):saveQuick(f);
- if(f.id==='event-form'){const e=state.events.find(e=>e.id===f.dataset.id);return mutate('/api/events/'+e.id,'PATCH',{...Object.fromEntries(new FormData(f)),participants:quickPeople,version:e.version});}
+ if(f.id==='event-form'){const e=state.events.find(e=>e.id===f.dataset.id);return mutate('/api/events/'+e.id,'PATCH',{...Object.fromEntries(new FormData(f)),version:e.version});}
  if(f.id==='plan-date-form'){const e=state.events.find(e=>e.id===f.dataset.id);return mutate('/api/events/'+e.id,'PATCH',{version:e.version,date:new FormData(f).get('date'),dateIntent:'dated'});}
  if(f.id==='review-form'){const w=state.works.find(w=>w.id===f.dataset.workId),r=w.reviews[person],values=Object.fromEntries(new FormData(f));const saved=await mutate('/api/reviews/'+w.id,'PATCH',{score:values.score,note:values.note,submitted:!!values.submitted,...(r.version?{version:r.version}:{})},false);if(saved)return openWork(w.id);}
  if(f.id==='work-form'){const w=state.works.find(w=>w.id===f.dataset.workId);const saved=await mutate('/api/works/'+w.id,'PATCH',{version:w.version,...Object.fromEntries(new FormData(f))},false);if(saved)return openWork(w.id);}
  if(f.id==='grant-form')return mutate('/api/chances','POST',Object.fromEntries(new FormData(f)));
  if(f.id==='demand-form')return mutate('/api/demands','POST',{...Object.fromEntries(new FormData(f)),requestId});
- if(f.id==='login-form'){try{const result=await api('/api/login','POST',Object.fromEntries(new FormData(f)));person=result.person;return refresh();}catch(e){f.querySelector('.form-error').textContent=e.message;}}
  });});
 document.addEventListener('change',event=>{const e=event.target;runAction(async()=>{
+ if(e.id==='poster-file')return uploadLocalPoster(e);
+ if(e.dataset.evidenceUpload&&e.files.length)return uploadEvidenceFiles(e,[...e.files]);
+ if(e.dataset.gameUpload&&e.files.length)return uploadGameFiles(e,[...e.files]);
+ if(e.id==='quick-game-images'){
+  e.closest('.game-image-upload').querySelector('[role=status]').textContent=e.files.length?`已选 ${e.files.length} 张`:'';return;
+ }
  if(e.id==='visual-date')return centerAxisDate(e.value||today());
  if(e.id==='work-select'){$('#new-work-fields').hidden=!!e.value;$('#new-work-title').required=!e.value;candidateSource=null;selectedDouban=null;searchAbort?.abort();searchSequence++;return;}
  if(e.id==='quick-date'){quickDate=e.value;document.querySelectorAll('[data-date-preset]').forEach(b=>b.classList.toggle('active',shift(today(),Number(b.dataset.datePreset))===quickDate));return;}
@@ -580,6 +1111,7 @@ document.addEventListener('dragstart',event=>{const card=event.target.closest('[
 document.addEventListener('dragover',event=>{const day=event.target.closest('[data-day]');if(day){event.preventDefault();day.classList.add('drag-over');}});
 document.addEventListener('dragleave',event=>{event.target.closest('[data-day]')?.classList.remove('drag-over');});
 document.addEventListener('wheel',event=>{const scroll=event.target.closest('.visual-scroll');if(!scroll)return;
+ if(!event.deltaY||Math.abs(event.deltaX)>Math.abs(event.deltaY))return;
  event.preventDefault();
  const unit=event.deltaMode===1?16:event.deltaMode===2?scroll.clientHeight:1;
  const delta=Math.max(-160,Math.min(160,event.deltaY*unit));
@@ -645,13 +1177,53 @@ function endPlanDrag(event){
  if(target)runAction(async()=>{let saved=null;try{const e=state.events.find(e=>e.id===id);if(!e||!canDragPlan(e))return;saved=await mutate('/api/events/'+id,'PATCH',{version:e.version,date:target,dateIntent:'dated'},false);if(saved&&page==='schedule')toast('已安排到 '+target);}finally{if(parcel)await drag.fx.finish(drag,!!saved);}});
  else{if(parcel)drag.fx.finish(drag,false);if(moved&&event.type!=='pointercancel')toast('未放到时间轴，日期保持不变');}return true;
 }
-function beginAxisPan(event){const scroll=event.target.closest('.visual-scroll');if(!scroll||event.button!==0||event.pointerType==='touch'||event.target.closest('.visual-node'))return;stopAxisMotion();stopZoomMotion();axisPan={id:event.pointerId,startX:event.clientX,left:scroll.scrollLeft,scroll,moved:false,lastX:event.clientX,lastTime:event.timeStamp||Date.now(),velocity:0};}
-function moveAxisPan(event){if(!axisPan||axisPan.id!==event.pointerId)return;const delta=event.clientX-axisPan.startX;if(!axisPan.moved&&Math.abs(delta)>5){axisPan.moved=true;axisPan.scroll.classList.add('is-panning');axisPan.scroll.setPointerCapture?.(event.pointerId);hideEventHover();}if(axisPan.moved){event.preventDefault();const now=event.timeStamp||Date.now(),dt=Math.max(8,now-axisPan.lastTime);axisPan.velocity=.35*axisPan.velocity+.65*(axisPan.lastX-event.clientX)/dt*1000;axisPan.lastX=event.clientX;axisPan.lastTime=now;axisPan.scroll.scrollLeft=axisPan.left-delta;visualScrollLeft=axisPan.scroll.scrollLeft;recycleAxisIfNeeded();updateVisualRange();}}
-function endAxisPan(event){if(!axisPan||axisPan.id!==event.pointerId)return;const pan=axisPan;axisPan=null;if(pan.moved){suppressAxisClickUntil=Date.now()+250;pan.scroll.classList.remove('is-panning');if(pan.scroll.hasPointerCapture?.(event.pointerId))pan.scroll.releasePointerCapture(event.pointerId);const age=(event.timeStamp||Date.now())-pan.lastTime;const speed=event.type==='pointercancel'||age>100?0:Math.max(-2400,Math.min(2400,pan.velocity));if(speed&&!reducedMotion())coastAxis(speed);}}
+function beginAxisPan(event){
+ const scroll=event.target.closest('.visual-scroll');
+ if(!scroll||event.button!==0||event.pointerType==='touch'||event.target.closest('.visual-node'))return;
+ cancelAxisPan();
+ suppressAxisClickUntil=0;
+ stopAxisMotion();stopZoomMotion();
+ axisPan={id:event.pointerId,startX:event.clientX,left:scroll.scrollLeft,scroll,moved:false,lastX:event.clientX,lastTime:event.timeStamp||Date.now(),velocity:0};
+}
+function moveAxisPan(event){
+ const pan=axisPan;
+ if(!pan||pan.id!==event.pointerId)return;
+ const dx=event.clientX-pan.startX;
+ if(!pan.moved){
+  if(Math.abs(dx)<5)return;
+  pan.moved=true;
+  pan.scroll.classList.add('is-panning');
+  pan.scroll.setPointerCapture?.(event.pointerId);
+  hideEventHover();
+ }
+ event.preventDefault();
+ const now=event.timeStamp||Date.now(),dt=Math.max(8,now-pan.lastTime);
+ pan.velocity=.35*pan.velocity+.65*(pan.lastX-event.clientX)/dt*1000;
+ pan.lastX=event.clientX;pan.lastTime=now;
+ pan.scroll.scrollLeft=pan.left-dx;
+ visualScrollLeft=pan.scroll.scrollLeft;
+ recycleAxisIfNeeded();updateVisualRange();
+}
+function cancelAxisPan(){
+ const pan=axisPan;
+ axisPan=null;
+ if(!pan?.moved)return;
+ suppressAxisClickUntil=Date.now()+250;
+ pan.scroll.classList.remove('is-panning');
+ if(pan.scroll.hasPointerCapture?.(pan.id))pan.scroll.releasePointerCapture(pan.id);
+ return pan;
+}
+function endAxisPan(event){
+ if(axisPan?.id!==event.pointerId)return;
+ const pan=cancelAxisPan();
+ if(!pan||event.type!=='pointerup'||reducedMotion()||(event.timeStamp||Date.now())-pan.lastTime>100)return;
+ const speed=Math.max(-2400,Math.min(2400,pan.velocity));
+ if(speed)coastAxis(speed);
+}
 
-document.addEventListener('error',event=>{const img=event.target;if(img.matches?.('#poster-candidates img')){const button=img.closest('button');button.disabled=true;button.classList.add('poster-unavailable');img.hidden=true;const label=document.createElement('span');label.className='poster-failure';label.textContent='图片暂不可用';button.prepend(label);}else if(img.matches?.('.review-poster'))img.hidden=true;},true);
+document.addEventListener('error',event=>{const img=event.target;if(img.matches?.('#poster-candidates img')){const button=img.closest('button');button.disabled=true;button.classList.add('poster-unavailable');img.hidden=true;const label=document.createElement('span');label.className='poster-failure';label.textContent='图片暂不可用';button.prepend(label);}else if(img.matches?.('.review-poster, .hall-art img'))img.hidden=true;},true);
 document.addEventListener('pointerdown',event=>{if(beginPlanDrag(event))return;if(event.target.closest('.visual-scroll')){clearAxisProximity();clearDensityGhost();}beginAxisPan(event);});
-document.addEventListener('pointermove',event=>{if(movePlanDrag(event))return;moveAxisPan(event);if(axisPan?.moved)setAxisFlight(axisPan.velocity);else updateAxisProximity(event);},{passive:false});
+document.addEventListener('pointermove',event=>{if(movePlanDrag(event))return;moveAxisPan(event);if(event.pointerType==='touch')return;if(axisPan?.moved)setAxisFlight(axisPan.velocity);else updateAxisProximity(event);},{passive:false});
 document.addEventListener('touchmove',event=>{if(planDrag?.fx&&planDrag.moved)event.preventDefault();},{passive:false});
 document.addEventListener('contextmenu',event=>{if(planDrag?.fx&&event.target.closest('.schedule-plan'))event.preventDefault();});
 document.addEventListener('pointerup',event=>{if(endPlanDrag(event))return;endAxisPan(event);if(!motionFrame)setAxisFlight(0);if(event.target.matches('[data-rating-range]'))updateMovieRating(event.target);});document.addEventListener('pointercancel',event=>{endPlanDrag(event);endAxisPan(event);setAxisFlight(0);clearAxisProximity();});
@@ -663,8 +1235,8 @@ function hoverDayTarget(target){
  if(target.closest('.event-hover-card,.event-detail-row'))clearTimeout(hoverHideTimer);
 }
 const dayHoverSelector='[data-day-group],[data-visual-event],.event-hover-card,.event-detail-row';
-document.addEventListener('pointerover',event=>hoverDayTarget(event.target));
-document.addEventListener('pointerout',event=>{if(event.target.closest(dayHoverSelector)&&!event.relatedTarget?.closest(dayHoverSelector))hoverHideTimer=setTimeout(hideEventHover,240);});
+document.addEventListener('pointerover',event=>{if(event.pointerType!=='touch')hoverDayTarget(event.target);});
+document.addEventListener('pointerout',event=>{if(event.pointerType!=='touch'&&event.target.closest(dayHoverSelector)&&!event.relatedTarget?.closest(dayHoverSelector))hoverHideTimer=setTimeout(hideEventHover,240);});
 document.addEventListener('focusin',event=>{
  hoverDayTarget(event.target);
  if(!pinnedDay&&event.target.closest('.movie-review-form')){
@@ -677,10 +1249,11 @@ document.addEventListener('focusin',event=>{
 document.addEventListener('focusout',event=>{if(event.target.closest(dayHoverSelector)&&!event.relatedTarget?.closest(dayHoverSelector))hoverHideTimer=setTimeout(hideEventHover,240);});
 document.addEventListener('input',event=>{const form=event.target.closest?.('.movie-title-form');if(form){form.classList.remove('is-title-saved');form.querySelector('[type=submit]')?.setAttribute('aria-label','保存电影名');}});
 document.addEventListener('keydown',event=>{if(event.key==='Escape'){cancelPlanDrag(true);hideEventHover(true);}});
-document.addEventListener('lostpointercapture',event=>{if(planDrag?.id===event.pointerId)cancelPlanDrag(false,'lostpointercapture');});
-window.addEventListener('blur',()=>cancelPlanDrag(false,'窗口失焦'));
-window.addEventListener('pagehide',()=>cancelPlanDrag());
-window.addEventListener('hashchange',()=>{const p=location.hash.slice(1);if(['schedule','movie','book','game','punishment','stats'].includes(p))go(p);});
+document.addEventListener('lostpointercapture',event=>{if(planDrag?.id===event.pointerId)cancelPlanDrag(false,'lostpointercapture');if(axisPan?.id===event.pointerId&&axisPan.scroll===event.target)cancelAxisPan();});
+window.addEventListener('blur',()=>{cancelAxisPan();cancelPlanDrag(false,'窗口失焦');});
+window.addEventListener('pagehide',()=>{cancelAxisPan();cancelPlanDrag();});
+window.addEventListener('resize',()=>{if(page==='schedule'&&mobileAxisLayout?.matches)updateVisualRange();});
+window.addEventListener('hashchange',()=>{const next=pageRoute(location.hash.slice(1));if(next)go(next);});
 window.addEventListener('focus',()=>{if(person&&!$('#modal').open&&!busy)refresh().catch(()=>$('#sync-status').textContent='连接中断，当前显示上次读取的数据');});
 setInterval(()=>{if(person&&!document.hidden&&!$('#modal').open&&!busy)refresh().catch(()=>$('#sync-status').textContent='连接中断，当前显示上次读取的数据');},30000);
-(async()=>{try{const session=await api('/api/session');preview=session.preview;person=session.person;if(!person)return renderLogin();await refresh();}catch(e){$('#main').innerHTML=`<div class="page-error">无法连接共享服务：${esc(e.message)}。请启动本地服务器后刷新。</div>`;}})();
+(async()=>{try{let session=await api('/api/session');preview=session.preview;identityLogin=session.identityLogin===true;if(preview){let selected;try{selected=sessionStorage.getItem(previewPersonKey);}catch{}if(['puppy','jammy'].includes(selected)&&session.person!==selected){person=selected;session=await api('/api/session');}}await enterAccount(session);}catch(e){$('#main').innerHTML=`<div class="page-error">无法连接共享服务：${esc(e.message)}。请启动本地服务器后刷新。</div>`;}})();

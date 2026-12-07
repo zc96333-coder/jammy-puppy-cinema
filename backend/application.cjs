@@ -1,16 +1,26 @@
 const {randomBytes,scryptSync,timingSafeEqual,createHash}=require('node:crypto');
 const {createService}=require('./service.cjs');
 const people=['puppy','jammy'];
+const appearances=['original','pixel','paper','clay','midnight','riso'];
 const digest=v=>createHash('sha256').update(v).digest('hex');
 function createApplication({repository,seed,env=process.env,metadata={}}){
- const service=createService(repository);service.seed(seed);
- const configured=!!(env.PUPPY_PASSWORD&&env.JAMMY_PASSWORD),production=env.NODE_ENV==='production';
+ const identityLogin=env.CINEMA_IDENTITY_LOGIN==='1';
+ const passwordsConfigured=!!(env.PUPPY_PASSWORD&&env.JAMMY_PASSWORD);
+ const configured=passwordsConfigured||identityLogin,production=env.NODE_ENV==='production';
  if(!!env.PUPPY_PASSWORD!==!!env.JAMMY_PASSWORD)throw Error('Configure both fixed-account passwords, not just one.');
- if(configured&&env.PUPPY_PASSWORD===env.JAMMY_PASSWORD)throw Error('The two fixed accounts need different passwords.');
+ if(identityLogin&&passwordsConfigured)throw Error('Choose either identity login or fixed-account passwords.');
+ if(passwordsConfigured&&env.PUPPY_PASSWORD===env.JAMMY_PASSWORD)throw Error('The two fixed accounts need different passwords.');
  if(production&&!configured)throw Error('Production requires PUPPY_PASSWORD and JAMMY_PASSWORD.');
  if(production&&!/^https:\/\//.test(env.PUBLIC_ORIGIN||''))throw Error('Production requires HTTPS PUBLIC_ORIGIN.');
  function verify(password,a){const actual=scryptSync(password,a.salt,32),expected=Buffer.from(a.hash,'hex');return actual.length===expected.length&&timingSafeEqual(actual,expected);}
- if(configured)for(const p of people){const password=env[p.toUpperCase()+'_PASSWORD'];if(password.length<12||password.length>200)throw Error('Account passwords must contain 12–200 characters.');let account=repository.get('accounts',p);if(!account||!verify(password,account)){const salt=randomBytes(16).toString('hex');repository.put('accounts',p,{salt,hash:scryptSync(password,salt,32).toString('hex')});for(const session of repository.list('sessions'))repository.remove('sessions',session.id);}}
+ const service=createService(repository);service.seed(seed);
+ function appearanceFor(person){
+  const value=person&&repository.meta('appearance:'+person);
+  return appearances.includes(value)?{appearance:value}:{};
+ }
+ if(passwordsConfigured)for(const p of people){const password=env[p.toUpperCase()+'_PASSWORD'];if(password.length<12||password.length>200)throw Error('Account passwords must contain 12–200 characters.');let account=repository.get('accounts',p);if(!account||!verify(password,account)){const salt=randomBytes(16).toString('hex');repository.put('accounts',p,{salt,hash:scryptSync(password,salt,32).toString('hex')});for(const session of repository.list('sessions'))repository.remove('sessions',session.id);}}
+ const additionalOrigins=String(env.ALLOWED_ORIGINS||'').split(',').map(origin=>origin.trim()).filter(Boolean);
+ const cookieSecure=origin=>production&&!(identityLogin&&additionalOrigins.includes(origin)&&origin.startsWith('http://'));
  const loginAttempts=new Map(),requests=new Map();
  function json(body,status=200,headers={}){return new Response(JSON.stringify(body),{status,headers:{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff',...headers}});}
  function identity(req){if(!configured){const p=req.headers.get('x-preview-person')||'puppy';return people.includes(p)?p:null;}const token=(req.headers.get('cookie')||'').match(/(?:^|;\s*)cinema_session=([a-f0-9]{64})(?:;|$)/)?.[1];if(!token)return null;const s=repository.get('sessions',digest(token));if(!s||s.expires<Date.now())return null;return s.person;}
@@ -20,17 +30,40 @@ function createApplication({repository,seed,env=process.env,metadata={}}){
   try{
    if(!rate(requests,client,200,60000))return json({error:'请求过快，请稍后重试。'},429);
    if(!['GET','POST','PATCH'].includes(method))return json({error:'不支持的方法。'},405);
-   if(method!=='GET'){const origin=req.headers.get('origin');const expected=env.PUBLIC_ORIGIN||u.origin;if((origin&&origin!==expected)||production&&!origin||req.headers.get('sec-fetch-site')==='cross-site')return json({error:'拒绝跨站写入请求。'},403);if(!(req.headers.get('content-type')||'').startsWith('application/json'))return json({error:'需要 JSON 请求。'},415);}
+   const origin=req.headers.get('origin');
+   if(method!=='GET'){const allowed=new Set([env.PUBLIC_ORIGIN||u.origin,...additionalOrigins]);if((origin&&!allowed.has(origin))||production&&!origin||req.headers.get('sec-fetch-site')==='cross-site')return json({error:'拒绝跨站写入请求。'},403);if(!(req.headers.get('content-type')||'').startsWith('application/json'))return json({error:'需要 JSON 请求。'},415);}
    let b={};if(method!=='GET'){const content=await req.text();if(content.length>512000)return json({error:'请求太大。'},413);try{b=JSON.parse(content);}catch{return json({error:'JSON 格式无效。'},400);}if(!b||typeof b!=='object'||Array.isArray(b))return json({error:'请求格式无效。'},400);}
-   if(u.pathname==='/api/session'&&method==='GET')return json({person,preview:!configured});
+   if(u.pathname==='/api/session'&&method==='GET')return json({person,preview:!configured,...(identityLogin?{identityLogin:true}:{}),...appearanceFor(person)});
    if(u.pathname==='/api/login'&&method==='POST'){
     if(!configured)return json({error:'本地预览未设置密码；正式部署必须配置两个密码。'},400);
-    if(!rate(loginAttempts,client,5,15*60000))return json({error:'尝试过多，请 15 分钟后重试。'},429);
-    if(!people.includes(b.person)||typeof b.password!=='string'||b.password.length>200||!verify(b.password,repository.get('accounts',b.person)))return json({error:'账号或密码错误。'},401);
-    const token=randomBytes(32).toString('hex');repository.put('sessions',digest(token),{person:b.person,expires:Date.now()+30*86400000});return json({person:b.person},200,{'Set-Cookie':`cinema_session=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=2592000${production?'; Secure':''}`});
+    if(!rate(loginAttempts,client,identityLogin?20:5,15*60000))return json({error:'尝试过多，请 15 分钟后重试。'},429);
+    if(!people.includes(b.person)||(!identityLogin&&(typeof b.password!=='string'||b.password.length>200||!verify(b.password,repository.get('accounts',b.person)))))return json({error:'账号或密码错误。'},401);
+    const appearance=appearanceFor(b.person),token=randomBytes(32).toString('hex');repository.put('sessions',digest(token),{person:b.person,expires:Date.now()+30*86400000});return json({person:b.person,...appearance},200,{'Set-Cookie':`cinema_session=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=2592000${cookieSecure(origin)?'; Secure':''}`});
    }
-   if(u.pathname==='/api/logout'&&method==='POST'){const token=(req.headers.get('cookie')||'').match(/cinema_session=([a-f0-9]{64})/)?.[1];if(token)repository.remove('sessions',digest(token));return json({ok:true},200,{'Set-Cookie':'cinema_session=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0'+(production?'; Secure':'')});}
+   if(u.pathname==='/api/logout'&&method==='POST'){const token=(req.headers.get('cookie')||'').match(/cinema_session=([a-f0-9]{64})/)?.[1];if(token)repository.remove('sessions',digest(token));return json({ok:true},200,{'Set-Cookie':'cinema_session=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0'+(cookieSecure(origin)?'; Secure':'')});}
    if(!person)return json({error:'请先登录。'},401);
+   if(u.pathname==='/api/preferences/appearance'&&method==='PATCH'){
+    if(b.person!==person)return json({error:'当前账号已切换。'},403);
+    if(!appearances.includes(b.appearance))return json({error:'外观选项无效。'},400);
+    repository.meta('appearance:'+person,b.appearance);
+    return json({appearance:b.appearance});
+   }
+   const upload=u.pathname.match(/^\/api\/posters\/local\/([^/]+)$/);
+   if(upload&&method==='POST')return json(service.uploadPoster(decodeURIComponent(upload[1]),b,person),201);
+   const image=u.pathname.match(/^\/api\/posters\/local\/([^/]+)\/(puppy|jammy)\/([a-f0-9-]+)$/);
+   if(image&&method==='GET')return new Response(service.readPoster(decodeURIComponent(image[1]),image[2],image[3]),{headers:{'Content-Type':'image/jpeg','Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}});
+   const gameImages=u.pathname.match(/^\/api\/games\/([^/]+)\/images(?:\/([a-f0-9-]+))?$/);
+   if(gameImages){
+    const id=decodeURIComponent(gameImages[1]),imageId=gameImages[2];
+    if(method==='POST'&&!imageId)return json(service.uploadGameImage(id,b,person),201);
+    if(method==='GET'&&imageId)return new Response(service.readGameImage(id,imageId),{headers:{'Content-Type':'image/jpeg','Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}});
+   }
+   const evidence=u.pathname.match(/^\/api\/demands\/([^/]+)\/evidence(?:\/([a-f0-9-]+))?$/);
+   if(evidence){
+    const id=decodeURIComponent(evidence[1]),imageId=evidence[2];
+    if(method==='POST'&&!imageId)return json(service.uploadEvidence(id,b,person),201);
+    if(method==='GET'&&imageId)return new Response(service.readEvidence(id,imageId),{headers:{'Content-Type':'image/jpeg','Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}});
+   }
    if(u.pathname==='/api/state'&&method==='GET')return json(service.snapshot(person));
    if(u.pathname==='/api/export'&&method==='GET')return json({format:'shared-life-backup',version:1,exportedAt:new Date().toISOString(),...service.snapshot(person)});
    if(u.pathname==='/api/import-legacy'&&method==='POST')return json(service.importLegacy(b.storage||{},person));

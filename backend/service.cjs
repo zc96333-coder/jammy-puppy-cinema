@@ -1,4 +1,4 @@
-const {randomUUID}=require('node:crypto');
+const {randomUUID,createHash}=require('node:crypto');
 const people=['puppy','jammy'],kinds=['movie','book','game','other'];
 function fail(message,status=400){throw Object.assign(Error(message),{status});}
 function text(value,max=200,required=false){if(typeof value!=='string')value='';value=value.trim();if(value.length>max)fail('输入太长。');if(required&&!value)fail('请填写名称。');return value;}
@@ -7,6 +7,12 @@ function eventTiming(input,state){const intent=input.dateIntent??(input.date?'da
 function participants(value){if(!Number.isInteger(value)||value<1||value>3)fail('至少选择一位参与人。');return value;}
 function member(value){if(!people.includes(value))fail('账号只能是 puppy 或 jammy。');return value;}
 function revision(value){if(!Number.isInteger(value)||value<1)fail('缺少记录版本，请刷新重试。',409);return value;}
+function jpegBytes(jpeg){
+ if(typeof jpeg!=='string'||jpeg.length>131072||!/^[A-Za-z0-9+/]+={0,2}$/.test(jpeg))fail('请选择有效的图片。');
+ const bytes=Buffer.from(jpeg,'base64');
+ if(bytes.length<4||bytes.toString('base64')!==jpeg||bytes[0]!==255||bytes[1]!==216||bytes[2]!==255||bytes.at(-2)!==255||bytes.at(-1)!==217)fail('图片必须为有效的 JPEG。');
+ return bytes;
+}
 function poster(value){
  if(value===null)return null;if(!value||typeof value!=='object'||Array.isArray(value))fail('海报格式无效。');
  let image,source;try{image=new URL(value.url);source=new URL(value.sourceUrl);}catch{fail('海报地址无效。');}
@@ -16,21 +22,139 @@ function poster(value){
 }
 function createService(repo){
  function work(id){const w=repo.get('works',id);if(!w)fail('作品不存在。',404);return w;}
+ function publicWork(w){
+  if(w.kind==='game')return {...w,gameImages:(w.gameImages||[]).map(image=>gameImageView(w.id,image))};
+  if(!Object.values(w.posters||{}).some(value=>value?.uploadId))return w;
+  const posters=Object.fromEntries(Object.entries(w.posters).map(([person,value])=>[person,value?.uploadId?
+   {url:'/api/posters/local/'+encodeURIComponent(w.id)+'/'+person+'/'+value.uploadId,source:'本地上传'}:value]));
+  return {...w,posters};
+ }
+ function uploadPoster(id,input,person){
+  member(person);
+  const w=work(id);
+  revision(input.version);
+  if(w.kind!=='movie'||w.deleted)fail('请选择有效的电影。');
+  if(w.version!==input.version)fail('记录已更新，请刷新后重试。',409);
+  const jpeg=input.jpeg;
+  jpegBytes(jpeg);
+  const uploadId=randomUUID();
+  repo.put('posterUploads',uploadId,{jpeg});
+  let updated;
+  try{updated=repo.put('works',id,{...w,posters:{...w.posters,[person]:{uploadId}}},input.version);}
+  catch(error){
+   // A remote write can succeed before its response is lost.
+   try{if(repo.get('works',id)?.posters?.[person]?.uploadId!==uploadId)repo.remove('posterUploads',uploadId);}catch{}
+   throw error;
+  }
+  discardPoster(w.posters?.[person]);
+  return publicWork(updated);
+ }
+ function discardPoster(value){
+  if(value?.uploadId)try{repo.remove('posterUploads',value.uploadId);}catch{}
+ }
+ function readPoster(id,person,uploadId){
+  member(person);
+  const w=work(id);
+  const current=w.posters?.[person];
+  const upload=!w.deleted&&current?.uploadId===uploadId&&repo.get('posterUploads',uploadId);
+  if(!upload)fail('海报不存在。',404);
+  return Buffer.from(upload.jpeg,'base64');
+ }
+ function gameImageView(id,image){
+  return {...image,url:'/api/games/'+encodeURIComponent(id)+'/images/'+image.id};
+ }
+ function gameImageKey(id,image){return id+':'+image.owner+':'+image.id;}
+ function uploadGameImage(id,input,person){
+  member(person);
+  const w=work(id);
+  if(w.kind!=='game'||w.deleted)fail('请选择有效的游戏。',404);
+  if(typeof input.imageId!=='string'||!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(input.imageId))fail('图片标识无效。');
+  const images=w.gameImages||[],existing=images.find(image=>image.id===input.imageId);
+  if(existing){
+   if(existing.owner!==person)fail('图片冲突，请重试。',409);
+   return gameImageView(id,existing);
+  }
+  if(images.length>=30)fail('每个游戏最多保存 30 张图片。');
+  jpegBytes(input.jpeg);
+  const image={id:input.imageId,owner:person},key=gameImageKey(id,image);
+  const file=repo.get('gameImageFiles',key);
+  if(file&&file.jpeg!==input.jpeg)fail('图片冲突，请重试。',409);
+  if(!file)repo.put('gameImageFiles',key,{jpeg:input.jpeg});
+  // Keep the uploaded bytes on a version conflict so a retry can attach them to the latest record.
+  repo.put('works',id,{...w,gameImages:[...images,image]},w.version);
+  return gameImageView(id,image);
+ }
+ function readGameImage(id,imageId){
+  const w=work(id),image=w.kind==='game'&&!w.deleted&&w.gameImages?.find(item=>item.id===imageId);
+  const file=image&&repo.get('gameImageFiles',gameImageKey(id,image));
+  if(!file)fail('图片不存在。',404);
+  return Buffer.from(file.jpeg,'base64');
+ }
  function seed(snapshot){if(repo.meta('seeded'))return;repo.transaction(()=>{for(const f of snapshot.films){const id='film-'+f.id;repo.put('works',id,{id,legacyId:f.id,kind:'movie',title:f.title,en:f.en||'',year:f.year||null,type:f.type||'电影',genre:f.genre||'',director:f.director||'',language:f.language||'',country:f.country||'',synopsis:f.synopsis||'',nameSourceUrl:f.nameSourceUrl||'',status:f.status==='watched'?'done':'want',participants:3,finished:false,reveal:false,deleted:false,by:f.by,douban:snapshot.doubanSources[f.id]||null});for(const [i,d]of (f.watchedDates||[]).entries())repo.put('events','seed-'+f.id+'-'+i,{workId:id,kind:'movie',title:f.title,date:d,state:'done',participants:3,note:'',deleted:false});for(let i=0;i<2;i++)if(f.scores?.[i]!=null)repo.put('reviews',id+':'+people[i],{workId:id,person:people[i],score:f.scores[i],note:'',submitted:false});}repo.meta('seeded','1');});}
- function snapshot(person){member(person);const reviews=repo.list('reviews');return {
-  works:repo.list('works').map(w=>{const pair=Object.fromEntries(people.map(p=>[p,reviews.find(r=>r.workId===w.id&&r.person===p)||{person:p,score:null,note:'',submitted:false}]));const revealed=!w.reveal||people.every(p=>pair[p].submitted);for(const p of people)if(p!==person&&!revealed)pair[p]={person:p,submitted:pair[p].submitted,hidden:true};return {...w,reviews:pair};}),
-  events:repo.list('events'),chances:repo.list('chances'),demands:repo.list('demands')
+ function snapshot(person){member(person);const reviews=repo.list('reviews'),demands=repo.list('demands');
+  const completed=new Map(demands.filter(d=>d.state==='done').map(d=>[d.id,d]));
+  return {
+  works:repo.list('works').map(w=>{const pair=Object.fromEntries(people.map(p=>[p,reviews.find(r=>r.workId===w.id&&r.person===p)||{person:p,score:null,note:'',submitted:false}]));const revealed=!w.reveal||people.every(p=>pair[p].submitted);for(const p of people)if(p!==person&&!revealed)pair[p]={person:p,submitted:pair[p].submitted,hidden:true};return {...publicWork(w),reviews:pair};}),
+  // The demand is authoritative so approval and the timeline update share one persisted write.
+  events:repo.list('events').map(event=>{
+   const demand=completed.get(event.demandId);
+   return demand?{...event,date:demand.date,dateIntent:'dated',state:'done'}:event;
+  }),chances:repo.list('chances'),demands:demands.map(publicDemand)
  };}
  function createWork(input,person){const kind=input.kind;if(!['movie','book','game'].includes(kind))fail('请选择电影、图书或游戏。');const title=text(input.title,160,true),year=input.year==null||input.year===''?null:Number(input.year);if(year!==null&&(!Number.isInteger(year)||year<1000||year>2100))fail('年份无效。');const douban=input.douban?.id&&/^\d{5,12}$/.test(input.douban.id)?{id:input.douban.id,rating:typeof input.douban.rating==='number'&&input.douban.rating>0&&input.douban.rating<=10?input.douban.rating:null,ratingNote:text(input.douban.ratingNote||'来源资料快照，非实时',200),checkedAt:text(input.douban.checkedAt||'',40)}:null;
   const existing=repo.list('works').find(w=>w.kind===kind&&!w.deleted&&(douban?w.douban?.id===douban.id:w.title===title&&w.year===year));if(existing)return existing;
   const id=randomUUID();return repo.put('works',id,{kind,title,year,en:text(input.en),director:text(input.director,300),genre:text(input.genre,300),language:text(input.language),country:text(input.country),synopsis:text(input.synopsis,5000),type:text(input.type||({movie:'电影',book:'图书',game:'游戏'}[kind])),nameSourceUrl:/^https:\/\/(www\.wikidata\.org|en\.wikipedia\.org|www\.focusfeatures\.com|m\.1905\.com)\//.test(input.nameSourceUrl||'')?input.nameSourceUrl:'',status:'want',finished:false,participants:participants(input.participants??3),reveal:false,deleted:false,by:person,douban});}
  function createEvent(input,person){return repo.transaction(()=>{let w=null;if(input.workId)w=work(input.workId);else if(input.workTitle)w=createWork({...input,kind:input.kind,title:input.workTitle},person);const kind=w?.kind||input.kind;if(!kinds.includes(kind))fail('日程类别无效。');if(w?.deleted)fail('作品在回收站，请先恢复。');const state=input.state;if(!['plan','done'].includes(state))fail('请选择计划或做了。');const timing=eventTiming(input,state),p=participants(input.participants??3),id=randomUUID();const e=repo.put('events',id,{kind,workId:w?.id||null,title:w?.title||text(input.title,160,true),...timing,state,participants:p,note:text(input.note,2000),deleted:false});if(w&&state==='done')repo.put('works',w.id,{...w,participants:w.participants|p,status:w.status==='done'?'done':w.kind==='movie'?'done':'active'},w.version);return e;});}
  function updateEvent(id,input,person){return repo.transaction(()=>{const e=repo.get('events',id);if(!e)fail('日程不存在。',404);if(e.chanceId||e.demandId&&Object.keys(input).some(k=>!['version','date','dateIntent'].includes(k)))fail('惩罚日程由机会和要求管理，不能取消或绕过完成权限。',403);revision(input.version);const next={...e};if(input.state!==undefined){if(!['plan','done'].includes(input.state))fail('状态无效。');next.state=input.state;}if(input.date!==undefined||input.dateIntent!==undefined||input.state!==undefined)Object.assign(next,eventTiming({date:input.date??e.date,dateIntent:input.dateIntent??(input.date!==undefined?(input.date?'dated':'unsure'):e.dateIntent)},next.state));if(e.demandId){const d=repo.get('demands',e.demandId);if(d.owner!==person||d.state!=='requested')fail('只有提出要求的人可以改期。',403);repo.put('demands',d.id,{...d,date:next.date,dateIntent:next.dateIntent},d.version);}if(input.participants!==undefined)next.participants=participants(input.participants);if(input.note!==undefined)next.note=text(input.note,2000);if(input.deleted!==undefined)next.deleted=!!input.deleted;const result=repo.put('events',id,next,input.version);if(next.workId&&next.state==='done'&&!next.deleted){const w=work(next.workId);if(w.status!=='done')repo.put('works',w.id,{...w,status:w.kind==='movie'?'done':'active'},w.version);}return result;});}
- function updateWork(id,input,person){const w=work(id);revision(input.version);const next={...w};for(const key of ['title','en','director','genre','language','country','type','synopsis'])if(input[key]!==undefined)next[key]=text(input[key],key==='synopsis'?5000:key==='director'?300:200,key==='title');if(input.year!==undefined){const y=input.year===''||input.year===null?null:Number(input.year);if(y!==null&&(!Number.isInteger(y)||y<1000||y>2100))fail('年份无效。');next.year=y;}if(input.status!==undefined){if(!['want','active','done'].includes(input.status))fail('状态无效。');next.status=input.status;}for(const key of ['finished','reveal','deleted'])if(input[key]!==undefined)next[key]=!!input[key];if(input.participants!==undefined)next.participants=participants(input.participants);if(input.poster!==undefined){if(w.kind!=='movie')fail('海报仅用于电影。');member(person);next.posters={...(w.posters||{}),[person]:poster(input.poster)};}return repo.put('works',id,next,input.version);}
+ function updateWork(id,input,person){const w=work(id);revision(input.version);const next={...w};for(const key of ['title','en','director','genre','language','country','type','synopsis'])if(input[key]!==undefined)next[key]=text(input[key],key==='synopsis'?5000:key==='director'?300:200,key==='title');if(input.year!==undefined){const y=input.year===''||input.year===null?null:Number(input.year);if(y!==null&&(!Number.isInteger(y)||y<1000||y>2100))fail('年份无效。');next.year=y;}if(input.status!==undefined){if(!['want','active','done'].includes(input.status))fail('状态无效。');next.status=input.status;}for(const key of ['finished','reveal','deleted'])if(input[key]!==undefined)next[key]=!!input[key];if(input.participants!==undefined)next.participants=participants(input.participants);if(input.poster!==undefined){if(w.kind!=='movie')fail('海报仅用于电影。');member(person);next.posters={...(w.posters||{}),[person]:poster(input.poster)};}const saved=repo.put('works',id,next,input.version);if(input.poster!==undefined)discardPoster(w.posters?.[person]);return publicWork(saved);}
  function review(id,input,person){work(id);member(person);let score=input.score;if(score===''||score===null)score=null;else{score=Number(score);if(!Number.isFinite(score)||score<0||score>10||Math.abs(score*10-Math.round(score*10))>1e-8)fail('评分为 0–10 分，精确到 0.1。');}const note=text(input.note,2000),submitted=!!input.submitted;if(submitted&&(score===null||!note))fail('同时揭晓需填评分和感受后提交。');const key=id+':'+person,current=repo.get('reviews',key);if(current)revision(input.version);return repo.put('reviews',key,{workId:id,person,score,note,submitted},current?input.version:undefined);}
  function grant(input,person){return repo.transaction(()=>{member(person);const owner=member(input.owner),target=owner==='puppy'?'jammy':'puppy',count=Number(input.count??1);if(!Number.isInteger(count)||count<1||count>20)fail('每次记录 1–20 次机会。');const c=repo.put('chances',randomUUID(),{owner,target,count,date:date(input.date),reason:text(input.reason,500),by:person,spent:0});repo.put('events','chance-'+c.id,{kind:'punishment',chanceId:c.id,title:owner+' 获得 '+count+' 次对 '+target+' 的机会',date:c.date,state:'done',participants:3,note:c.reason,deleted:false});return c;});}
  function demand(input,person){return repo.transaction(()=>{member(person);const key=text(input.requestId,100,true);const duplicate=repo.list('demands').find(d=>d.requestId===key&&d.owner===person);if(duplicate)return duplicate;const grant=repo.list('chances').find(c=>c.owner===person&&c.spent<c.count);if(!grant)fail('没有可使用的机会。');const title=text(input.title,500,true),timing=eventTiming(input,'plan');repo.put('chances',grant.id,{...grant,spent:grant.spent+1},grant.version);const item=repo.put('demands',randomUUID(),{requestId:key,owner:person,target:grant.target,title,...timing,state:'requested',chanceId:grant.id});repo.put('events','demand-'+item.id,{kind:'punishment',title:person+' → '+grant.target+'：'+title,...timing,state:'plan',participants:3,demandId:item.id,note:'',deleted:false});return item;});}
- function completeDemand(id,input,person){return repo.transaction(()=>{const d=repo.get('demands',id);if(!d)fail('要求不存在。',404);if(person!==d.target)fail('请由接受要求的人标记完成。',403);if(d.state==='done')return d;revision(input.version);const completedAt=new Date().toISOString(),timing={date:d.date||new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Shanghai'}).format(new Date()),dateIntent:'dated'};const result=repo.put('demands',id,{...d,...timing,state:'done',completedAt},input.version);const e=repo.get('events','demand-'+id);repo.put('events',e.id,{...e,...timing,state:'done'},e.version);return result;});}
+ function getDemand(id){const d=repo.get('demands',id);if(!d)fail('要求不存在。',404);return d;}
+ function evidenceKey(id,imageId,digest){return id+':'+imageId+':'+digest;}
+ function evidenceView(id,{id:imageId,uploadedAt}){return {id:imageId,uploadedAt,url:'/api/demands/'+encodeURIComponent(id)+'/evidence/'+imageId};}
+ function publicDemand(d){return {...d,evidence:(d.evidence||[]).map(image=>evidenceView(d.id,image))};}
+ function uploadEvidence(id,input,person){
+  const d=getDemand(id);
+  if(person!==d.target)fail('只有执行者可以上传证据。',403);
+  if(!Array.isArray(input.images)||input.images.length<1||input.images.length>3)fail('一次请选择 1–3 张图片。');
+  const files=new Map();
+  for(const image of input.images){
+   const imageId=image?.imageId;
+   if(typeof imageId!=='string'||!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(imageId)||files.has(imageId))fail('证据标识无效。');
+   jpegBytes(image.jpeg);
+   files.set(imageId,{jpeg:image.jpeg,digest:createHash('sha256').update(image.jpeg).digest('hex')});
+  }
+  const existing=d.evidence||[],seen=new Map(existing.map(image=>[image.id,image.digest]));
+  const added=[...files.keys()].filter(imageId=>!seen.has(imageId));
+  if(d.state==='done')fail('已确认完成，证据已归档。',409);
+  if(existing.length+added.length>18)fail('每条惩罚最多保存 18 张证据。');
+  for(const [imageId,{jpeg,digest}] of files){
+   const key=evidenceKey(id,imageId,digest),file=repo.get('demandEvidenceFiles',key);
+   if(seen.has(imageId)&&seen.get(imageId)!==digest)fail('证据冲突，请重新选择图片。',409);
+   if(!file)repo.put('demandEvidenceFiles',key,{jpeg});
+  }
+  if(!added.length)return publicDemand(d);
+  const uploadedAt=new Date().toISOString(), evidence=[...existing,...added.map(imageId=>({id:imageId,uploadedAt,digest:files.get(imageId).digest}))];
+  return publicDemand(repo.put('demands',id,{...d,evidence},d.version));
+ }
+ function readEvidence(id,imageId){
+  const d=getDemand(id);
+  const image=d.evidence?.find(item=>item.id===imageId);
+  const file=image&&repo.get('demandEvidenceFiles',evidenceKey(id,imageId,image.digest));
+  if(!file)fail('证据不存在。',404);
+  return Buffer.from(file.jpeg,'base64');
+ }
+ function completeDemand(id,input,person){
+  const d=getDemand(id);
+  if(person!==d.owner)fail('只有提出要求的人可以确认完成。',403);
+  if(d.state==='done')return publicDemand(d);
+  if(!d.evidence?.length)fail('请等执行者上传证据后再确认。',409);
+  revision(input.version);
+  const completedAt=new Date().toISOString();
+  const completedDate=d.date||new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Shanghai'}).format(new Date(completedAt));
+  return publicDemand(repo.put('demands',id,{...d,date:completedDate,dateIntent:'dated',state:'done',completedAt},input.version));
+ }
  function importLegacy(storage,person){
   member(person);if(repo.meta('legacy-imported'))fail('旧浏览器数据已迁移，请勿重复导入。',409);
   let added,edits,deleted;try{added=JSON.parse(storage['gongying.addedFilms.v1']||'[]');edits=JSON.parse(storage['gongying.filmEdits.v1']||'{}');deleted=JSON.parse(storage['gongying.deletedFilms.v1']||'[]');}catch{fail('旧备份格式无效。');}
@@ -66,6 +190,6 @@ function createService(repo){
   });
  }
  function batchWorks(input){if(!Array.isArray(input.items)||input.items.length<1||input.items.length>500)fail('请选择 1–500 个作品。');return repo.transaction(()=>input.items.map(item=>updateWork(item.id,{version:item.version,deleted:!!input.deleted})));}
- return {seed,snapshot,createWork,createEvent,updateEvent,updateWork,batchWorks,review,grant,demand,completeDemand,importLegacy};
+ return {seed,snapshot,createWork,createEvent,updateEvent,updateWork,batchWorks,review,grant,demand,completeDemand,importLegacy,uploadPoster,readPoster,uploadGameImage,readGameImage,uploadEvidence,readEvidence};
 }
 module.exports={createService,date,participants};

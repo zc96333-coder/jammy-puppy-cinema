@@ -12,3 +12,10 @@ frontend/*-preview.png
 *.sqlite-shm
 *.sqlite-wal
 backups/
+
+# Local credential files and release archives
+creds.env
+credentials.env
+*.pem
+*.key
+*.zip

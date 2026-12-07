@@ -9,7 +9,7 @@ const seed=require('../data/film-records-snapshot.json');
 const repo=createRepository(process.env.DATABASE_FILE||path.resolve(__dirname,'../.runtime/shared-life.sqlite'));
 const app=createApplication({repository:repo,seed,metadata:{lookupSubject,searchSubjects,snapshots,byTitle,searchMetadata,searchPosters}});
 const types={'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.js':'application/javascript; charset=utf-8'};
-const allowed=new Set(['index.html','life.js','composer.js','timeline-engine.js','life.css','style.css','backup.html','film-metadata.js','orbit-preview.html','orbit-preview.css','orbit-preview.js','orbit-geometry.js','orbit-scene.js','three-r149.min.js','pixel-schedule.html','pixel-schedule.css','pixel-schedule.js','pixel-console.css','pixel-console.js','appearance.js','appearance.css']);
+const allowed=new Set(['index.html','life.js','composer.js','timeline-engine.js','life.css','style.css','backup.html','film-metadata.js','orbit-preview.html','orbit-preview.css','orbit-preview.js','orbit-geometry.js','pixel-schedule.html','pixel-schedule.css','pixel-schedule.js','pixel-console.css','pixel-console.js','appearance.js','appearance.css','poster-hall.css']);
 const port=Number(process.env.PORT||4173);
 http.createServer(async(req,res)=>{
  try{
@@ -19,7 +19,7 @@ http.createServer(async(req,res)=>{
   if(url.pathname.startsWith('/api/')){
    const chunks=[];let size=0;for await(const chunk of req){size+=chunk.length;if(size>512000){res.writeHead(413);return res.end('Request too large');}chunks.push(chunk);}
    const request=new Request(url,{method:req.method,headers:req.headers,...(req.method==='GET'||req.method==='HEAD'?{}:{body:Buffer.concat(chunks)})});
-   const response=await app.handle(request,req.socket.remoteAddress);res.writeHead(response.status,Object.fromEntries(response.headers));return res.end(await response.text());
+   const response=await app.handle(request,req.socket.remoteAddress);res.writeHead(response.status,Object.fromEntries(response.headers));return res.end(Buffer.from(await response.arrayBuffer()));
   }
   if(req.method!=='GET'){res.writeHead(405);return res.end();}
   const name=url.pathname==='/'?'index.html':url.pathname.slice(1);if(!allowed.has(name)){res.writeHead(404);return res.end('Not found');}
