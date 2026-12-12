@@ -136,8 +136,17 @@ function createOtsRepository(env=process.env){
    throw fail('存储服务写入失败，请重试。',500);
   }
  }
+ const imageTimes=new Map();
  // ---------- 对外接口 ----------
  return {
+  gameImageTimestamp(id){
+   if(fake)return null;
+   if(!imageTimes.has(id)){
+    const stamp=call({op:'imageTimestamp',id});
+    if(stamp)imageTimes.set(id,stamp);
+   }
+   return imageTimes.get(id);
+  },
   get(bucket,id){return depth>0?txGet(bucket,id):directGet(bucket,id);},
   list(bucket){return depth>0?txList(bucket):directList(bucket);},
   put(bucket,id,data,expected){return depth>0?txPut(bucket,id,data,expected):directPut(bucket,id,data,expected);},

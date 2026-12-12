@@ -8,6 +8,8 @@ const LifeComposer=(()=>{
   const form=document.querySelector('#quick-form');if(!draft||draft.saving||!isOpen()||!form?.elements)return;
   draft.values={...draft.values,...Object.fromEntries(new FormData(form))};
   draft.link=selectedDouban;draft.source=candidateSource;draft.results=candidates;
+  const input=form.querySelector?.('#quick-game-images,#quick-poster');
+  if(input?.files){draft.files=Array.from(input.files);draft.imageJob=quickImageJobs.get(form);}
  }
  function resetDeck(){document.querySelector('.composer-deck')?.classList?.remove('is-picking');document.querySelectorAll('.composer-deck button').forEach(card=>card.getAnimations?.().forEach(a=>a.cancel()));}
  function cancelPick(){pickSequence++;choosing=false;resetDeck();document.querySelector('.composer-panel')?.getAnimations?.().forEach(a=>a.cancel());document.querySelectorAll('.composer-panel > *').forEach(el=>el.getAnimations?.().forEach(a=>a.cancel()));}
@@ -37,17 +39,27 @@ const LifeComposer=(()=>{
    const metadata=[['en','原名'],['year','年份'],['director',kind==='book'?'作者':kind==='game'?'开发者':'导演'],['genre','类型'],['language','语言'],['country','地区']];
    content+=pane('metadata','<h3>补哪一项？</h3><div class="composer-choices">'+metadata.map(([key,label])=>button('field',label,key)).join('')+'</div>'+button('back','‹ 返回','confirm'));
    content+=pane('field','<h3 id="composer-field-label">年份</h3>'+metadata.map(([key,label])=>'<label class="composer-meta-field" data-meta-field="'+key+'" hidden><span>'+label+'</span><input name="'+key+'" value="'+esc(v[key]||'')+'" '+(key==='year'?'type="number" min="1000" max="2100"':'maxlength="200"')+'></label>').join('')+button('field-next','继续')+button('back','‹ 返回','metadata'));
-   content+=pane('date','<h3>哪一天？</h3>'+(terminal()?'<p class="form-status">选好即保存</p>':'')+'<div class="composer-choices">'+button('date-intent','未来','future')+button('date-intent','暂不确定','unsure')+[[-1,'昨天'],[0,'今天'],[1,'明天']].map(([n,label])=>button('date-preset',label,String(n))).join('')+calendarButton(v.date)+'</div><input id="quick-date" name="date" aria-label="日期" type="date" hidden value="'+esc(v.date)+'">'+(terminal()?button('date-save','保存')+'<p class="form-error" role="alert"></p>':button('back','确定','confirm')));
+   content+=pane('date','<h3>哪一天？</h3>'+(terminal()?'<p class="form-status">选好即保存</p>':'')+'<div class="composer-choices">'+button('date-intent','未来','future')+button('date-intent','暂不确定','unsure')+[[-1,'昨天'],[0,'今天'],[1,'明天']].map(([n,label])=>button('date-preset',label,String(n))).join('')+calendarButton(v.date)+'</div><input id="quick-date" name="date" aria-label="日期" type="date" hidden value="'+esc(v.date)+'">'+(terminal()?quickAttachment(kind)+button('date-save','保存')+'<p class="form-error" role="alert"></p>':button('back','确定','confirm')));
    content+=pane('state','<h3>计划还是做过？</h3><div class="composer-choices">'+button('state','想做','plan')+button('state','做了','done')+'</div>'+button('back','‹ 返回','confirm'));
    content+=pane('punishment-action','<h3>惩罚</h3><div class="composer-choices">'+button('grant','获得一次机会')+'<button type="button" data-composer="demand" '+(balance(person)?'':'disabled')+'>提出要求 · 剩 '+balance(person)+' 次</button></div>'+button('back','‹ 返回','category'));
    content+=pane('owner','<h3>谁获得？</h3><div class="composer-choices">'+button('owner','puppy','puppy')+button('owner','jammy','jammy')+'</div><input name="owner" type="hidden" value="'+esc(v.owner||person)+'">'+button('back','‹ 返回','confirm'));
    content+=pane('count','<h3>几次？</h3><input name="count" type="number" min="1" max="20" step="1" value="'+esc(v.count||'1')+'">'+button('back','确定','confirm'));
-   if(!terminal())content+=pane('confirm','<h3>确认一下</h3><div id="composer-summary"></div><p class="form-error" role="alert"></p><div class="composer-actions">'+button('back','‹ 返回',entryStep(kind))+'<button type="submit" class="dark-button">保存</button></div>');
+   if(!terminal())content+=pane('confirm','<h3>确认一下</h3><div id="composer-summary"></div>'+quickAttachment(kind)+'<p class="form-error" role="alert"></p><div class="composer-actions">'+button('back','‹ 返回',entryStep(kind))+'<button type="submit" class="dark-button">保存</button></div>');
    content+='<input id="work-select" name="workId" type="hidden" value="'+esc(v.workId||'')+'">';
   }
   const consoleUI=terminal(),form='<form id="quick-form" data-composer-form><fieldset>'+content+'</fieldset></form>';
   panel.innerHTML=tabsHTML()+'<div class="composer-panel" '+(consoleUI?'data-console="true" ':'')+'role="tabpanel" aria-label="还想做什么">'+(consoleUI?consoleUI.channelsHTML(draft.step==='category'?null:kind,labels,eventArtwork):(kind?'<button type="button" class="composer-kind" data-composer="back" data-value="category" aria-label="更换活动类别">'+eventArtwork({kind})+'<span>'+labels[kind]+'</span></button>':''))+'<div class="composer-progress" aria-hidden="true"><i></i><i></i><i></i></div>'+(consoleUI?'<div class="console-workspace">'+form+'</div>':form)+'</div>';
   const container=panel.querySelector?.('.composer-panel');if(container){container.dataset.phase=draft.step==='category'?'0':draft.step==='confirm'?'2':'1';container.style?.setProperty('--card-color',colors[kind]||'#8fa4c1');}
+  if(draft.files?.length){
+   const input=panel.querySelector('#quick-game-images,#quick-poster');
+   if(input){
+    const dt=new DataTransfer();
+    for(const file of draft.files)dt.items.add(file);
+    input.files=dt.files;
+    previewAttachments(input);
+    if(draft.imageJob){quickImageJobs.set(input.form,draft.imageJob);input.disabled=true;}
+   }
+  }
   if(kind)setStep(draft.step,false);
  }
  function setStep(step,focus=true){
@@ -104,6 +116,7 @@ const LifeComposer=(()=>{
  function chooseKind(kind){
   capture();if(draft.kind===kind){draft.step=entryStep(kind);render(document.querySelector('#schedule-plans'),true);return;}
   searchAbort?.abort();searchSequence++;selectedDouban=null;candidateSource=null;candidates=[];
+  draft.files=[];draft.imageJob=null;
   draft.kind=kind;draft.link=null;draft.source=null;draft.results=[];draft.values={date:draft.values.date,dateIntent:draft.values.dateIntent,owner:person,count:'1'};
   draft.step=entryStep(kind);render(document.querySelector('#schedule-plans'),true);
  }
@@ -206,7 +219,10 @@ const LifeComposer=(()=>{
   const data=payload(),current=draft;current.saving=true;form.querySelector('.form-error').textContent='';form.querySelector('fieldset').disabled=true;
   try{
    const path=draft.kind==='punishment'?(draft.action==='grant'?'/api/chances':'/api/demands'):'/api/events';
-   const saved=await mutate(path,'POST',data,false);
+   const files=form.querySelector('#quick-game-images,#quick-poster');
+   const saved=files?.files?.length||quickImageJobs.has(form)
+    ?await saveQuickWithImages(form,data,files,true)
+    :await mutate(path,'POST',data,false);
    if(saved){
     if(terminal()?.transition)await terminal().transition(()=>{});
     const panel=isOpen()?document.querySelector('.composer-panel'):null;

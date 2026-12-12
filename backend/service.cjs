@@ -67,10 +67,45 @@ function createService(repo){
   if(!upload)fail('海报不存在。',404);
   return Buffer.from(upload.jpeg,'base64');
  }
+ function uploadDay(ms){return new Date(ms+8*3600000).toISOString().slice(0,10);}
  function gameImageView(id,image){
+  // Legacy files are immutable. Read only their original write time, never the game's update time.
+  if(!image.eventId&&!image.uploadDate&&repo.gameImageTimestamp){
+   try{
+    const stamp=repo.gameImageTimestamp(gameImageKey(id,image));
+    if(stamp)image={...image,uploadDate:uploadDay(stamp)};
+   }catch{ /* Missing metadata must not prevent opening the gallery. */ }
+  }
   return {...image,url:'/api/games/'+encodeURIComponent(id)+'/images/'+image.id};
  }
  function gameImageKey(id,image){return id+':'+image.owner+':'+image.id;}
+ function photoEvent(id){
+  const event=repo.get('events',id);
+  if(!event||event.deleted||!['book','other'].includes(event.kind)||event.workId&&work(event.workId).deleted)fail('日程不存在。',404);
+  return event;
+ }
+ function uploadEventImage(id,input,person){
+  member(person);
+  const event=photoEvent(id),images=event.images||[],imageId=input.imageId;
+  if(typeof imageId!=='string'||!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(imageId))fail('图片标识无效。');
+  const existing=images.find(i=>i.id===imageId);
+  if(existing&&existing.owner!==person)fail('图片冲突，请重试。',409);
+  if(!existing&&images.length>=30)fail('每条日程最多保存 30 张图片。');
+  jpegBytes(input.jpeg);
+  const key=gameImageKey(id,{owner:person,id:imageId}),file=repo.get('eventImageFiles',key);
+  if(file&&file.jpeg!==input.jpeg)fail('图片冲突，请重试。',409);
+  if(existing)return existing;
+  const image={id:imageId,owner:person,url:'/api/events/'+encodeURIComponent(id)+'/images/'+imageId};
+  if(!file)repo.put('eventImageFiles',key,{jpeg:input.jpeg});
+  repo.put('events',id,{...event,images:[...images,image]},event.version);
+  return image;
+ }
+ function readEventImage(id,imageId){
+  const image=photoEvent(id).images?.find(i=>i.id===imageId);
+  const file=image&&repo.get('eventImageFiles',gameImageKey(id,image));
+  if(!file)fail('图片不存在。',404);
+  return Buffer.from(file.jpeg,'base64');
+ }
  function uploadGameImage(id,input,person){
   member(person);
   const w=work(id);
@@ -85,7 +120,7 @@ function createService(repo){
   jpegBytes(input.jpeg);
   const event=input.eventId?repo.get('events',input.eventId):null;
   if(input.eventId&&(!event||event.deleted||event.kind!=='game'||event.workId!==id))fail('游戏记录不存在。',404);
-  const image={id:input.imageId,owner:person,...(event?{eventId:event.id}:{})},key=gameImageKey(id,image);
+  const image={id:input.imageId,owner:person,...(event?{eventId:event.id}:{uploadDate:uploadDay(Date.now())})},key=gameImageKey(id,image);
   const file=repo.get('gameImageFiles',key);
   if(file&&file.jpeg!==input.jpeg)fail('图片冲突，请重试。',409);
   if(!file)repo.put('gameImageFiles',key,{jpeg:input.jpeg});
@@ -238,6 +273,6 @@ function createService(repo){
   });
  }
  function batchWorks(input){if(!Array.isArray(input.items)||input.items.length<1||input.items.length>500)fail('请选择 1–500 个作品。');return repo.transaction(()=>input.items.map(item=>updateWork(item.id,{version:item.version,deleted:!!input.deleted})));}
- return {seed,snapshot,setAvatar,readAvatar,saveDayNote,createWork,createEvent,updateEvent,updateWork,batchWorks,review,grant,demand,completeDemand,returnDemandEvidence,importLegacy,uploadPoster,readPoster,uploadGameImage,readGameImage,uploadEvidence,readEvidence};
+ return {seed,snapshot,setAvatar,readAvatar,saveDayNote,createWork,createEvent,updateEvent,updateWork,batchWorks,review,grant,demand,completeDemand,returnDemandEvidence,importLegacy,uploadPoster,readPoster,uploadGameImage,readGameImage,uploadEventImage,readEventImage,uploadEvidence,readEvidence};
 }
 module.exports={createService,date,participants};

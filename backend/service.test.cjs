@@ -132,3 +132,20 @@ test('avatars and day notes are shared but written only by the signed-in account
  assert.throws(()=>s.saveDayNote({...note,date:'2000-01-01'},'puppy'),/今天/);
  assert.throws(()=>s.saveDayNote({...note,message:'字'.repeat(81)},'puppy'),/太长/);
 });
+
+test('book and daily photos belong to one event and are idempotent',t=>{
+ const {s}=setup(t);
+ const jpeg=Buffer.from([255,216,255,224,255,217]).toString('base64');
+ const imageId='11111111-1111-4111-8111-111111111111';
+ for(const kind of ['other','book']){
+  const event=s.createEvent({kind,...(kind==='other'?{title:'散步'}:{workTitle:'读书'}),date:'2026-12-12',state:'done'},'puppy');
+  const image=s.uploadEventImage(event.id,{jpeg,imageId},'puppy');
+  assert.deepEqual(s.uploadEventImage(event.id,{jpeg,imageId},'puppy'),image);
+  assert.throws(()=>s.uploadEventImage(event.id,{jpeg,imageId},'jammy'),/冲突/);
+  const saved=s.snapshot('jammy').events.find(e=>e.id===event.id);
+  assert.deepEqual(saved.images,[image]);
+  assert.equal(s.readEventImage(event.id,imageId).toString('base64'),jpeg);
+  assert.ok(!JSON.stringify(saved).includes(jpeg));
+ }
+ assert.throws(()=>s.uploadEventImage('seed-7-0',{jpeg,imageId},'puppy'),/日程不存在/);
+});

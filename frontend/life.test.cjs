@@ -48,7 +48,7 @@ test('opt-in console uses fixed channels and bypasses card geometry while preser
  await h.run('LifeComposer.click(channelButton)');assert.equal(h.run('LifeComposer.getDraft().step'),'work');assert.equal(channels.at(-1),'connect:game');
  for(const [kind,step]of [['movie','name'],['book','work'],['other','name'],['punishment','punishment-action']]){h.context.channelButton.dataset.value=kind;await h.run('LifeComposer.click(channelButton)');assert.equal(h.run('LifeComposer.getDraft().step'),step);assert.equal(channels.at(-1),'connect:'+kind);assert.equal((h.nodes.get('#schedule-plans').innerHTML.match(/class="console-channel"/g)||[]).length,5);}
 });
-function harness(t){const repo=createRepository();t.after(()=>repo.close());const service=createService(repo);service.seed(require('../data/film-records-snapshot.json'));const nodes=new Map();const node=key=>{if(!nodes.has(key))nodes.set(key,{innerHTML:'',textContent:'',dataset:{},style:{},classList:{add(){},remove(){},toggle(){}},addEventListener(){},close(){},showModal(){}});return nodes.get(key);};const query=key=>{
+function harness(t){const repo=createRepository();t.after(()=>repo.close());const service=createService(repo);service.seed(require('../data/film-records-snapshot.json'));const nodes=new Map();const node=key=>{if(!nodes.has(key))nodes.set(key,{innerHTML:'',textContent:'',dataset:{},attributes:{},setAttribute(k,v){this.attributes[k]=v;},style:{},classList:{add(){},remove(){},toggle(){}},addEventListener(){},close(){},showModal(){}});return nodes.get(key);};const query=key=>{
  const hasPanel=node('#main').innerHTML.includes('id="movie-panel"');
  if(!hasPanel&&['#movie-panel','.movie-panel-list','.movie-panel .table-wrap'].includes(key))return null;
  if(key==='#movie-panel'){
@@ -60,7 +60,7 @@ function harness(t){const repo=createRepository();t.after(()=>repo.close());cons
  return node(key);
 };const context=vm.createContext({TimelineEngine:require('./timeline-engine.js'),console,Date,Set,Map,URL,JSON,Number,String,Object,Array,FormData,AbortController,location:{hash:''},history:{replaceState(){}},document:{querySelector:query,querySelectorAll(){return [];},addEventListener(){}},window:{addEventListener(){}},localStorage:{getItem(){return null;}},setInterval(){},setTimeout(){},clearTimeout(){}});vm.runInContext(fs.readFileSync(__dirname+'/film-metadata.js','utf8'),context);vm.runInContext(fs.readFileSync(__dirname+'/composer.js','utf8'),context);const source=fs.readFileSync(__dirname+'/life.js','utf8');vm.runInContext(source.slice(0,source.lastIndexOf('(async()=>{try{const session=')),context);context.initialState=service.snapshot('puppy');vm.runInContext('state=initialState;preview=true;',context);return {context,nodes,service,run(code){return vm.runInContext(code,context);},main(){return node('#main').innerHTML.replace('id="movie-panel"></div>','id="movie-panel">'+node('#movie-panel').innerHTML+'</div>');}};}
 test('single visual timeline renders event names with no category tabs or tables',t=>{const h=harness(t);h.run("visualFocus='2026-10-05';renderSchedule()");const html=h.main();assert.match(html,/aria-label="饮食男女/);assert.match(html,/aria-label="登堂入室/);assert.match(html,/data-day="2026-10-05"/);assert.equal((html.match(/class="single-axis"/g)||[]).length,1);assert.equal((html.match(/class="visual-node /g)||[]).length,11);assert.doesNotMatch(html,/<table|event-card|data-timeline-filter|class="summary"|upcoming/);const visible=html.replace(/<[^>]*>/g,'').replace('今天','').replace(/[一二三四五六七八九十]+月/g,'');assert.ok(visible.includes('戏梦巴黎'));assert.match(html,/data-quick/);});
-test('all content kinds share the same axis and plan versus done has a graphical state',t=>{const h=harness(t);h.service.createEvent({kind:'book',workTitle:'测试书',date:'2026-10-13',state:'plan',participants:1},'puppy');h.service.createEvent({kind:'game',workTitle:'测试游戏',date:'2026-10-13',state:'done',participants:2},'jammy');h.service.createEvent({kind:'other',title:'散步',date:'2026-10-13',state:'done',participants:3},'puppy');h.service.grant({owner:'puppy',date:'2026-10-13'},'puppy');h.context.updated=h.service.snapshot('puppy');h.run('state=updated;renderSchedule()');assert.match(h.main(),/data-day-group="2026-10-13"/);h.context.hoverNode={getBoundingClientRect(){return {left:300,top:350,width:36,bottom:386};}};h.context.window.innerWidth=1000;h.run("showDayHover('2026-10-13',hoverNode)");const detail=h.nodes.get('#event-detail-row').innerHTML;for(const title of ['测试书','测试游戏','散步','机会'])assert.ok(h.nodes.get('#event-hover-card').innerHTML.includes(title));assert.equal((detail.match(/data-detail-event=/g)||[]).length,1);assert.match(h.main(),/day-group is-done/);assert.equal((h.main().match(/class="single-axis"/g)||[]).length,1);});
+test('all content kinds share the same axis and plan versus done has a graphical state',t=>{const h=harness(t);h.service.createEvent({kind:'book',workTitle:'测试书',date:'2026-10-13',state:'plan',participants:1},'puppy');h.service.createEvent({kind:'game',workTitle:'测试游戏',date:'2026-10-13',state:'done',participants:2},'jammy');h.service.createEvent({kind:'other',title:'散步',date:'2026-10-13',state:'done',participants:3},'puppy');h.service.grant({owner:'puppy',date:'2026-10-13'},'puppy');h.context.updated=h.service.snapshot('puppy');h.run('state=updated;renderSchedule()');assert.match(h.main(),/data-day-group="2026-10-13"/);h.context.hoverNode={getBoundingClientRect(){return {left:300,top:350,width:36,bottom:386};}};h.context.window.innerWidth=1000;h.run("pinDay('2026-10-13',hoverNode)");const detail=h.nodes.get('#event-detail-row').innerHTML;for(const title of ['测试书','测试游戏','散步','机会'])assert.ok(detail.includes(title));assert.equal((detail.match(/data-day-record=/g)||[]).length,4);assert.match(h.main(),/day-group is-done/);assert.equal((h.main().match(/class="single-axis"/g)||[]).length,1);});
 test('movie library keeps independent score labels and ten works',t=>{const h=harness(t);h.run("page='movie';renderLibrary()");assert.match(h.main(),/puppy 的评价/);assert.match(h.main(),/jammy 的评价/);assert.match(h.main(),/movie-table-count">10 部/);assert.match(h.main(),/movie-library-management-panel" hidden/);assert.match(h.main(),/library-refinement-fields" hidden/);assert.doesNotMatch(h.main(),/id="bulk-delete"/);h.run("selectMode=true;selected.add('film-1');renderLibrary()");assert.match(h.main(),/已选 1 部/);assert.match(h.main(),/id="bulk-delete"/);});
 test('empty book and game pages guide to the same schedule entry, not fake data',t=>{const h=harness(t);h.run("page='book';renderLibrary()");assert.match(h.main(),/下一本想一起读什么/);assert.match(h.main(),/data-quick-kind="book">＋ 记一笔图书/);assert.doesNotMatch(h.main(),/在日程里记一次/);h.run("page='game';renderLibrary()");assert.match(h.main(),/下一局/);assert.match(h.main(),/计数 0/);});
 test('preview clearly identifies local storage server, punishment balance starts at zero',t=>{const h=harness(t);h.run('navigation();renderPunishments()');assert.match(h.nodes.get('#preview').innerHTML,/本地预览身份/);assert.match(h.main(),/机会获得记录/);assert.match(h.main(),/未使用的机会/);assert.match(h.main(),/disabled/);});
@@ -84,24 +84,24 @@ test('touch scrolling is left to the browser and the axis is recycled only after
  assert.equal(h.run('nativeAxisScroll'),null);
  assert.match(fs.readFileSync(__dirname+'/life.css','utf8'),/\.visual-scroll\{[^}]*touch-action:auto/);
  });
-test('simple glyphs replace illustrations, and details remain empty until hover',t=>{const h=harness(t);h.run('renderSchedule()');assert.match(h.main(),/class="current-date"/);assert.match(h.main(),/data-day-group="2026-/);assert.doesNotMatch(h.main(),/symbol-art|<rect width="86"|node-state|node-people/);h.context.hoverNode={getBoundingClientRect(){return {left:300,top:250,width:36,bottom:286};}};h.context.window.innerWidth=1000;h.run("showEventHover('seed-1-0',hoverNode)");assert.match(h.nodes.get('#event-detail-row').innerHTML,/戏梦巴黎/);assert.equal(h.nodes.get('#event-hover-card').hidden,true);h.run('hideEventHover()');assert.equal(h.nodes.get('#event-hover-card').hidden,true);assert.equal(h.nodes.get('#event-hover-card').innerHTML,'');});
+test('simple glyphs replace illustrations, and details remain empty until selection',t=>{const h=harness(t);h.run('renderSchedule()');assert.match(h.main(),/class="current-date"/);assert.match(h.main(),/data-day-group="2026-/);assert.doesNotMatch(h.main(),/symbol-art|<rect width="86"|node-state|node-people/);assert.doesNotMatch(h.main(),/event-hover-card/);assert.equal(h.run('pinnedDay'),null);});
 test('continuous density keeps the same fractional date at the viewport center',t=>{const h=harness(t);const scroll={scrollLeft:1000,clientWidth:600};const track={dataset:{start:'2026-08-16'},style:{setProperty(k,v){this[k]=v;}}};h.nodes.set('.visual-scroll',scroll);h.nodes.set('.visual-track',track);h.run('visualScale=36;zoomAxis(72)');assert.ok(Math.abs(scroll.scrollLeft-2220)<.001);assert.equal(track.style['--time-scale'],'72px');h.run('zoomAxis(18)');assert.ok(Math.abs(scroll.scrollLeft-390)<.001);assert.equal(track.dataset.density,'compact');});
 test('spring zoom converges and does not move the central date',t=>{const h=harness(t),frames=new Map();let clock=0,id=0;h.context.performance={now:()=>clock};h.context.requestAnimationFrame=fn=>{frames.set(++id,fn);return id;};h.context.cancelAnimationFrame=n=>frames.delete(n);const scroll={scrollLeft:1000,clientWidth:600};h.nodes.set('.visual-scroll',scroll);h.nodes.set('.visual-track',{dataset:{start:'2026-08-16'},style:{setProperty(){}}});h.run('zoomAxis(72)');assert.equal(h.run('visualScale'),36);for(let i=0;i<300&&frames.size;i++){clock+=16;const batch=[...frames.values()];frames.clear();batch.forEach(f=>f(clock));}assert.equal(h.run('visualScale'),72);assert.equal(h.run('zoomFrame'),0);assert.ok(Math.abs(scroll.scrollLeft-2220)<.001);});
 test('inertial movement continues after release and settles within bounds',t=>{const h=harness(t),frames=new Map();let clock=0,id=0;h.context.performance={now:()=>clock};h.context.requestAnimationFrame=fn=>{frames.set(++id,fn);return id;};h.context.cancelAnimationFrame=n=>frames.delete(n);const scroll={scrollLeft:500,clientWidth:400,scrollWidth:3000};h.nodes.set('.visual-scroll',scroll);h.run('glideAxis(800,1000)');assert.equal(scroll.scrollLeft,500);clock=16;let batch=[...frames.values()];frames.clear();batch.forEach(f=>f(clock));assert.ok(scroll.scrollLeft>500);for(let i=0;i<300&&frames.size;i++){clock+=16;batch=[...frames.values()];frames.clear();batch.forEach(f=>f(clock));}assert.equal(scroll.scrollLeft,800);assert.equal(h.run('motionFrame'),0);});
 test('released pan decays freely and never snaps to a date coordinate',t=>{const h=harness(t),frames=new Map();let clock=0,id=0;h.context.performance={now:()=>clock};h.context.requestAnimationFrame=fn=>{frames.set(++id,fn);return id;};h.context.cancelAnimationFrame=n=>frames.delete(n);const scroll={scrollLeft:513,clientWidth:400,scrollWidth:3000};h.nodes.set('.visual-scroll',scroll);h.run('coastAxis(725)');for(let i=0;i<300&&frames.size;i++){clock+=16;const batch=[...frames.values()];frames.clear();batch.forEach(f=>f(clock));}assert.equal(h.run('motionFrame'),0);assert.ok(scroll.scrollLeft>657&&scroll.scrollLeft<658);assert.notEqual((scroll.scrollLeft-80)%36,0);});
-test('single event directly shows the detail row without a redundant tooltip',t=>{const h=harness(t);h.run('renderSchedule()');assert.match(h.main(),/event-detail-space/);h.context.hoverNode={getBoundingClientRect(){return {left:300,top:350,width:36,bottom:386};}};h.context.window.innerWidth=1000;h.run("showEventHover('seed-1-0',hoverNode)");assert.equal(h.nodes.get('#event-hover-card').hidden,true);assert.equal(h.nodes.get('#event-detail-row').hidden,false);const detail=h.nodes.get('#event-detail-row').innerHTML;assert.match(detail,/戏梦巴黎/);assert.doesNotMatch(detail,/detail-facts/);assert.match(detail,/movie-meta/);assert.match(detail,/class="detail-label">puppy<\/span>/);assert.match(detail,/>jammy<\/span>/);h.run('hideEventHover()');assert.equal(h.nodes.get('#event-detail-row').hidden,true);});
+test('single event directly shows the detail row without a redundant tooltip',t=>{const h=harness(t);h.run('renderSchedule()');assert.match(h.main(),/event-detail-space/);h.run("pinDay('2026-08-23')");const detail=h.nodes.get('#event-detail-row').innerHTML;assert.match(detail,/戏梦巴黎/);assert.doesNotMatch(detail,/movie-meta|<form/);h.run("selectDayRecord('seed-1-0')");assert.match(h.nodes.get('#activity-'+h.run('selectedDetailId')+' .activity-body').innerHTML,/movie-meta/);});
 test('timeline entry asks only five categories before revealing the selected form',t=>{const h=harness(t);h.run("openQuickCategory('2026-10-18')");let html=h.nodes.get('#modal').innerHTML;assert.equal((html.match(/data-quick-category=/g)||[]).length,5);assert.doesNotMatch(html,/<form|<input|participant-options|quick-content/);assert.equal(h.run('quickDate'),'2026-10-18');h.run("openQuick('book',quickDate)");html=h.nodes.get('#modal').innerHTML;assert.match(html,/id="quick-form"/);assert.match(html,/id="quick-back"/);assert.match(html,/value="2026-10-18"/);assert.doesNotMatch(html,/data-quick-category=/);h.run("openQuick('punishment',quickDate)");html=h.nodes.get('#modal').innerHTML;assert.match(html,/id="quick-grant"/);assert.match(html,/id="quick-demand"/);assert.doesNotMatch(html,/participant-options|id="quick-form"/);});
 test('saved games become reusable tags and selecting one links the existing library entry',t=>{const h=harness(t);const first=h.service.createEvent({kind:'game',workTitle:'杀戮尖塔2',date:'2026-10-12',state:'done',participants:3},'puppy');h.context.updated=h.service.snapshot('puppy');h.context.gameId=first.workId;h.run("state=updated;openQuick('game','2026-10-13')");const html=h.nodes.get('#quick-content').innerHTML;assert.match(html,/game-reuse-tags/);assert.match(html,/杀戮尖塔2/);assert.match(html,/name="workId" hidden/);h.run('selectQuickGame(gameId)');assert.equal(h.nodes.get('#work-select').value,first.workId);assert.equal(h.nodes.get('#new-work-fields').hidden,true);assert.equal(h.nodes.get('#new-work-title').required,false);h.service.createEvent({workId:first.workId,date:'2026-10-13',state:'done',participants:3},'puppy');assert.equal(h.service.snapshot('puppy').works.filter(w=>w.kind==='game').length,1);h.run("selectQuickGame('')");assert.equal(h.nodes.get('#new-work-fields').hidden,false);assert.equal(h.nodes.get('#new-work-title').required,true);});
 test('month appears once per month and date ticks show only the day number',t=>{const h=harness(t);h.run('renderSchedule()');const html=h.main();assert.equal((html.match(/>九月</g)||[]).length,1);assert.equal((html.match(/>十月</g)||[]).length,1);assert.match(html,/class="axis-numeral" aria-hidden="true">1<\/span>/);assert.match(html,/class="axis-numeral" aria-hidden="true">31<\/span>/);assert.doesNotMatch(html,/class="axis-numeral" aria-hidden="true">\d{2}\.\d{2}/);});
 test('month bands span each month and track height reserves scaled label space',t=>{const h=harness(t);h.run("visualScale=120;visualFocus='2026-09-15';renderSchedule()");const html=h.main();assert.match(html,/data-month="2026-09"[^>]*width:calc\(30 \* var\(--time-scale\)\)/);assert.match(html,/>九月<small>1 – 30<\/small>/);assert.match(html,/height:calc\(var\(--axis-y\) \+ 136px \* var\(--visual-zoom\) \+ 24px\)/);assert.match(html,/--month-offset:90px/);});
 test('date hit targets are centered and bounded, with shared node and number hover feedback',t=>{const h=harness(t);h.run('renderSchedule()');assert.match(h.main(),/width:min\(var\(--time-scale\), 44px\)/);const css=fs.readFileSync(__dirname+'/life.css','utf8');assert.match(css,/\.axis-date\{top:calc\(var\(--axis-y\) - 14px \* var\(--visual-zoom\)\);height:calc\(52px \* var\(--visual-zoom\)\)/);assert.match(css,/\.axis-date:hover \.axis-numeral[^}]*scale\(1\.5\)/);assert.match(css,/\.axis-date:hover \.axis-tick[^}]*transform:scale\(1\.8\)/);});
-test('same-day aggregation shows one icon per category and shows only the selected category after pinning',t=>{const h=harness(t);h.service.createEvent({kind:'other',title:'第三件事',date:'2026-10-05',state:'done',participants:3},'puppy');h.context.updated=h.service.snapshot('puppy');h.run("state=updated;visualFocus='2026-10-05';visualScale=120;renderSchedule()");const html=h.main();assert.equal((html.match(/data-day-group="2026-10-05"/g)||[]).length,1);assert.match(html,/class="day-count">3<\/span>/);assert.doesNotMatch(html,/101px \* var\(--visual-zoom\)|147px \* var\(--visual-zoom\)/);h.context.hoverNode={getBoundingClientRect(){return {left:300,top:350,width:36,bottom:386};}};h.context.window.innerWidth=1000;h.run("showDayHover('2026-10-05',hoverNode)");const palette=h.nodes.get('#event-hover-card').innerHTML,detail=h.nodes.get('#event-detail-row').innerHTML;assert.equal((palette.match(/data-visual-event=/g)||[]).length,2);assert.equal((palette.match(/data-event-kind="movie"/g)||[]).length,1);for(const title of ['登堂入室','分手的决心','第三件事'])assert.ok(palette.includes(title));assert.equal((detail.match(/data-detail-event=/g)||[]).length,1);h.run("showEventHover(visibleEvents().find(e=>e.title==='第三件事').id,hoverNode)");assert.match(h.nodes.get('#event-detail-row').innerHTML,/第三件事/);assert.doesNotMatch(h.nodes.get('#event-detail-row').innerHTML,/登堂入室|分手的决心/);h.run("pinDay('2026-10-05',hoverNode,visibleEvents().find(e=>e.date==='2026-10-05'&&e.kind==='movie').id)");const records=h.nodes.get('#event-detail-row').innerHTML;assert.equal((records.match(/data-detail-event=/g)||[]).length,2);assert.match(records,/登堂入室/);assert.match(records,/分手的决心/);assert.doesNotMatch(records,/第三件事|data-day-list-event/);h.run('hideEventHover(true)');assert.equal(h.run('activeDay'),null);});
-test('idle lower region shows pending plans, hover replaces them and leaving restores them',t=>{const h=harness(t);h.service.createEvent({kind:'other',title:'明天散步',date:'2026-10-14',state:'plan',participants:3},'puppy');h.service.createEvent({kind:'other',title:'没确认的旧计划',date:'2026-10-01',state:'plan',participants:1},'puppy');h.context.updated=h.service.snapshot('puppy');h.run('state=updated;renderSchedule()');const panel=h.nodes.get('#schedule-plans');assert.equal(panel.hidden,false);assert.match(panel.innerHTML,/明天散步/);assert.match(panel.innerHTML,/没确认的旧计划/);assert.doesNotMatch(panel.innerHTML,/戏梦巴黎/);h.context.hoverNode={getBoundingClientRect(){return {left:300,top:350,width:36,bottom:386};}};h.context.window.innerWidth=1000;h.run("showDayHover('2026-10-05',hoverNode)");assert.equal(panel.hidden,true);assert.equal(h.nodes.get('#event-detail-row').hidden,false);h.run('hideEventHover()');assert.equal(panel.hidden,false);assert.equal(h.nodes.get('#event-detail-row').hidden,true);assert.match(panel.innerHTML,/明天散步/);});
-test('clicked day stays pinned on leave and exposes inline editors until explicitly released',t=>{const h=harness(t);h.run('renderSchedule()');h.context.hoverNode={getBoundingClientRect(){return {left:300,top:350,width:36,bottom:386};}};h.context.window.innerWidth=1000;h.run("pinDay('2026-10-05',hoverNode);hideEventHover()");assert.equal(h.run('pinnedDay'),'2026-10-05');const row=h.nodes.get('#event-detail-row');assert.equal(row.hidden,false);assert.match(row.innerHTML,/已固定/);assert.match(row.innerHTML,/data-inline-work="film-7"/);assert.match(row.innerHTML,/data-inline-review="film-7"/);assert.doesNotMatch(row.innerHTML,/name="participants"|修改这次日程/);const pinned=row.innerHTML;h.run("showDayHover('2026-10-07',hoverNode)");assert.equal(row.innerHTML,pinned);h.run('hideEventHover(true)');assert.equal(h.run('pinnedDay'),null);assert.equal(row.hidden,true);assert.equal(h.nodes.get('#schedule-plans').hidden,false);});
+test('one day lists all categories below and opens one record',t=>{const h=harness(t);h.service.createEvent({kind:'other',title:'第三件事',date:'2026-10-05',state:'done',participants:3},'puppy');h.context.updated=h.service.snapshot('puppy');h.run("state=updated;visualFocus='2026-10-05';visualScale=120;renderSchedule()");const html=h.main();assert.equal((html.match(/data-day-group="2026-10-05"/g)||[]).length,1);assert.match(html,/class="day-count">3<\/span>/);assert.doesNotMatch(html,/101px \* var\(--visual-zoom\)|147px \* var\(--visual-zoom\)/);h.run("pinDay('2026-10-05')");const row=h.nodes.get('#event-detail-row');const detail=row.innerHTML;assert.equal((detail.match(/data-day-record=/g)||[]).length,3);for(const title of ['登堂入室','分手的决心','第三件事'])assert.ok(detail.includes(title));assert.doesNotMatch(detail,/<form|data-detail-event/);h.run("selectDayRecord(visibleEvents().find(e=>e.title==='第三件事').id)");assert.match(h.nodes.get('#activity-'+h.run('selectedDetailId')+' .activity-body').innerHTML,/第三件事/);assert.doesNotMatch(h.nodes.get('#activity-'+h.run('selectedDetailId')+' .activity-body').innerHTML,/登堂入室|分手的决心/);assert.equal(row.innerHTML,detail);});
+test('idle lower region shows pending plans, selection replaces them and closing restores them',t=>{const h=harness(t);h.service.createEvent({kind:'other',title:'明天散步',date:'2026-10-14',state:'plan',participants:3},'puppy');h.service.createEvent({kind:'other',title:'没确认的旧计划',date:'2026-10-01',state:'plan',participants:1},'puppy');h.context.updated=h.service.snapshot('puppy');h.run('state=updated;renderSchedule()');const panel=h.nodes.get('#schedule-plans');assert.equal(panel.hidden,false);assert.match(panel.innerHTML,/明天散步/);assert.match(panel.innerHTML,/没确认的旧计划/);assert.doesNotMatch(panel.innerHTML,/戏梦巴黎/);h.context.hoverNode={getBoundingClientRect(){return {left:300,top:350,width:36,bottom:386};}};h.context.window.innerWidth=1000;h.run("pinDay('2026-10-05',hoverNode)");assert.equal(panel.hidden,true);assert.equal(h.nodes.get('#event-detail-row').hidden,false);h.run('hideEventHover(true)');assert.equal(panel.hidden,false);assert.equal(h.nodes.get('#event-detail-row').hidden,true);assert.match(panel.innerHTML,/明天散步/);});
+test('clicked day stays pinned on leave and shows activities until explicitly released',t=>{const h=harness(t);h.run('renderSchedule()');h.context.hoverNode={getBoundingClientRect(){return {left:300,top:350,width:36,bottom:386};}};h.context.window.innerWidth=1000;h.run("pinDay('2026-10-05',hoverNode);hideEventHover()");assert.equal(h.run('pinnedDay'),'2026-10-05');const row=h.nodes.get('#event-detail-row');assert.equal(row.hidden,false);assert.match(row.innerHTML,/返回计划/);assert.doesNotMatch(row.innerHTML,/<form/);h.run('hideEventHover(true)');assert.equal(h.run('pinnedDay'),null);assert.equal(row.hidden,true);assert.equal(h.nodes.get('#schedule-plans').hidden,false);});
 test('inline evaluation saves to shared work and immediately appears in library',async t=>{const h=harness(t);const w=h.service.snapshot('puppy').works.find(w=>w.id==='film-7');h.context.FormData=class{constructor(form){this.values=form.values;}[Symbol.iterator](){return this.values[Symbol.iterator]();}};h.context.mockApi=async(path,method,body)=>{if(path==='/api/state')return h.service.snapshot('puppy');return h.service.review(path.split('/').at(-1),body,'puppy');};h.context.inlineForm={dataset:{inlineReview:w.id,version:w.reviews.puppy.version||''},values:[['score','8.7'],['note','这是下方编辑保存的感受']],querySelector(){return {disabled:false,textContent:''};}};h.run("api=mockApi;pinnedDay='2026-10-05'");await h.run('saveInlineDay(inlineForm)');assert.equal(h.service.snapshot('puppy').works.find(x=>x.id===w.id).reviews.puppy.score,8.7);h.run("page='movie';renderLibrary()");assert.match(h.main(),/>8\.7分<\/span><\/button>/);assert.match(h.main(),/这是下方编辑保存的感受/);});
 test('clicking the same day again releases its pin and restores plans',t=>{const h=harness(t);h.run('renderSchedule()');h.context.hoverNode={getBoundingClientRect(){return {left:300,top:350,width:36,bottom:386};}};h.context.window.innerWidth=1000;h.run("toggleDayPin('2026-10-05',hoverNode)");assert.equal(h.run('pinnedDay'),'2026-10-05');h.run("toggleDayPin('2026-10-05',hoverNode)");assert.equal(h.run('pinnedDay'),null);assert.equal(h.nodes.get('#event-detail-row').hidden,true);assert.equal(h.nodes.get('#schedule-plans').hidden,false);});
 test('dasharray experiment is confined to the pinned node with reduced-motion support',t=>{const h=harness(t);h.run("pinnedDay='2026-10-05';renderSchedule()");assert.match(h.main(),/day-group is-done is-pinned/);assert.match(h.main(),/class="pin-orbit"/);const css=fs.readFileSync(__dirname+'/life.css','utf8');assert.match(css,/stroke-dasharray:3 6/);assert.match(css,/stroke-dashoffset:-54/);assert.match(css,/prefers-reduced-motion:reduce[^}]+animation:none/);});
-test('movie detail keeps only title and independent reviews, with own-account editing',t=>{const h=harness(t);h.run("pinnedDay='2026-10-05';showEventDetail(state.events.find(e=>e.id==='seed-7-0'))");const html=h.nodes.get('#event-detail-row').innerHTML;assert.match(html,/aria-label="电影名"/);assert.match(html,/class="detail-label">puppy<\/span>/);assert.match(html,/>jammy<\/span>/);assert.doesNotMatch(html,/未评分|暂无感受|修改这次日程|name="date"|name="participants"|name="state"|detail-original/);assert.match(html,/movie-meta/);assert.equal((html.match(/data-inline-review=/g)||[]).length,1);});
+test('movie detail keeps only title and independent reviews, with own-account editing',t=>{const h=harness(t);h.run("pinDay('2026-10-05');selectDayRecord('seed-7-0')");const html=h.nodes.get('#activity-'+h.run('selectedDetailId')+' .activity-body').innerHTML;assert.match(html,/aria-label="电影名"/);assert.match(html,/class="detail-label">puppy<\/span>/);assert.match(html,/>jammy<\/span>/);assert.doesNotMatch(html,/未评分|暂无感受|修改这次日程|name="date"|name="participants"|name="state"|detail-original/);assert.match(html,/movie-meta/);assert.equal((html.match(/data-inline-review=/g)||[]).length,1);});
 test('inline rename updates the library and every linked timeline name without changing dates',async t=>{const h=harness(t),work=h.service.snapshot('puppy').works.find(w=>w.id==='film-9'),before=h.service.snapshot('puppy').events.filter(e=>e.workId===work.id).map(e=>e.date);h.context.FormData=class{constructor(form){this.values=form.values;}[Symbol.iterator](){return this.values[Symbol.iterator]();}};h.context.mockApi=async(path,method,body)=>path==='/api/state'?h.service.snapshot('puppy'):h.service.updateWork(path.split('/').at(-1),body);h.context.inlineForm={dataset:{inlineWork:work.id,version:work.version},values:[['title','饮食男女（重看）']],querySelector(){return {disabled:false,textContent:''};}};h.run("api=mockApi;pinnedDay='2026-10-07'");await h.run('saveInlineDay(inlineForm)');assert.equal(h.run("visibleEvents().filter(e=>e.workId==='film-9').every(e=>e.title==='饮食男女（重看）')"),true);assert.deepEqual(h.service.snapshot('puppy').events.filter(e=>e.workId===work.id).map(e=>e.date),before);h.run("page='movie';renderLibrary()");assert.match(h.main(),/饮食男女（重看）/);});
 test('movie review blanks remain empty, zero remains a rating, metadata stays in its footer',t=>{const h=harness(t);let html=h.run("simpleMovieDetail(state.works.find(w=>w.id==='film-9'))");assert.doesNotMatch(html,/未评分|暂无感受|的评分与感受/);assert.match(html,/<output><\/output>/);assert.match(html,/movie-meta[^]*1994[^]*导演 李安[^]*豆瓣 ↗/);assert.doesNotMatch(html,/豆瓣评分|豆瓣 9\.2/);const work=h.service.snapshot('puppy').works.find(w=>w.id==='film-9');h.service.review(work.id,{score:0,note:'零分是有效评分'},'jammy');h.context.updated=h.service.snapshot('puppy');h.run('state=updated');html=h.run("simpleMovieDetail(state.works.find(w=>w.id==='film-9'))");assert.match(html,/<output>0.0<\/output>/);assert.match(html,/零分是有效评分/);});
 test('own movie rating is an editable input before pinning and metadata sits beside the title',t=>{const h=harness(t);h.run('pinnedDay=null');const html=h.run("simpleMovieDetail(state.works.find(w=>w.id==='film-9'))");assert.match(html,/movie-header[^]*movie-meta[^]*movie-person-reviews/);assert.match(html,/data-inline-review="film-9"[^]*name="score"[^]*aria-label="puppy 分数"/);assert.doesNotMatch(html,/name="score"[^>]*readonly|name="score"[^>]*disabled/);assert.match(html,/type="range" min="0" max="10" step="0.1"/);});
@@ -130,12 +130,12 @@ test('lowest density renders years and month groups without thousands of day ele
  assert.doesNotMatch(h.main(),/class="axis-date /);assert.match(h.main(),/class="axis-year"/);
  assert.match(h.main(),/simplified-node/);assert.ok((h.main().match(/data-month=/g)||[]).length<1000);
  h.context.hoverNode={getBoundingClientRect(){return {left:300,top:350,width:36,bottom:386};}};
- h.context.window.innerWidth=1000;h.run("showDayHover('2026-01-01',hoverNode)");
+ h.context.window.innerWidth=1000;h.run("pinDay('2026-01-01',hoverNode)");
  const detail=h.nodes.get('#event-detail-row').innerHTML;
- assert.equal((detail.match(/data-detail-event=/g)||[]).length,1);
- h.run("showEventHover(visibleEvents().find(e=>e.title==='攻壳机动队').id,hoverNode)");
- assert.match(h.nodes.get('#event-detail-row').innerHTML,/攻壳机动队/);
- assert.doesNotMatch(h.nodes.get('#event-detail-row').innerHTML,/分手的决心/);
+ assert.ok((detail.match(/data-day-record=/g)||[]).length>1);
+ h.run("selectDayRecord(visibleEvents().find(e=>e.title==='攻壳机动队').id,hoverNode)");
+ assert.match(h.nodes.get('#activity-'+h.run('selectedDetailId')+' .activity-body').innerHTML,/攻壳机动队/);
+ assert.doesNotMatch(h.nodes.get('#activity-'+h.run('selectedDetailId')+' .activity-body').innerHTML,/分手的决心/);
 });
 test('first entrance spreads the rail then months then plans without moving real dates',t=>{
  const h=harness(t),calls=[],animations=[];
@@ -186,23 +186,20 @@ test('LOD morph disperses aggregated nodes from their former screen positions an
  assert.equal(ghost.style.left,'100px');assert.equal(records[0].frames[0].translate,'-28px 0');assert.equal(records[0].frames[1].translate,'0px 0');
  await Promise.resolve();assert.equal(ghost.removed,true);
 });
-test('selected category stays selected after pinning and refresh without hover losing edits',t=>{
+test('selected group stays open after refresh and inline edits are isolated',t=>{
  const h=harness(t);h.run('renderSchedule()');h.context.hoverNode={getBoundingClientRect(){return {left:300,top:350,width:36,bottom:386};}};h.context.window.innerWidth=1000;
- h.run("pinDay('2026-10-05',hoverNode,'seed-8-0')");
- const row=h.nodes.get('#event-detail-row');assert.equal((row.innerHTML.match(/data-detail-event=/g)||[]).length,2);
- assert.match(row.innerHTML,/data-inline-work="film-8"/);assert.match(row.innerHTML,/data-inline-work="film-7"/);
- const fixed=row.innerHTML;h.run("showEventHover('seed-7-0',hoverNode)");assert.equal(row.innerHTML,fixed);
- h.run('renderSchedule()');assert.equal(h.run('selectedDetailId'),'seed-8-0');assert.match(row.innerHTML,/data-inline-work="film-8"/);
- h.run("pinDay('2026-10-05',hoverNode,'seed-7-0')");assert.match(row.innerHTML,/data-inline-work="film-7"/);assert.match(row.innerHTML,/data-inline-work="film-8"/);
+ h.run("pinDay('2026-10-05');selectDayRecord('seed-8-0')");
+ const row=h.nodes.get('#event-detail-row');assert.equal((row.innerHTML.match(/data-day-record=/g)||[]).length,2);
+ const dialog=h.nodes.get('#activity-'+h.run('selectedDetailId')+' .activity-body');assert.match(dialog.innerHTML,/data-inline-work="film-8"/);assert.doesNotMatch(dialog.innerHTML,/data-inline-work="film-7"/);
+ const fixed=dialog.innerHTML;h.run("hideEventHover();renderSchedule()");assert.equal(dialog.innerHTML,fixed);
+ h.run("selectDayRecord('seed-7-0')");assert.equal(dialog.innerHTML,fixed);assert.match(h.nodes.get("#activity-seed-7-0 .activity-body").innerHTML,/data-inline-work="film-7"/);
  h.run('hideEventHover(true)');assert.equal(h.run('selectedDetailId'),null);
 });
-test('moving from multiple events to a single event removes the palette but keeps detail and pin editing',t=>{
+test('changing days only replaces the activity overview',t=>{
  const h=harness(t);h.run('renderSchedule()');h.context.hoverNode={getBoundingClientRect(){return {left:300,top:350,width:36,bottom:386};}};h.context.window.innerWidth=1000;
- h.run("showDayHover('2026-10-05',hoverNode)");assert.equal(h.nodes.get('#event-hover-card').hidden,false);
- h.run("showDayHover('2026-10-07',hoverNode)");assert.equal(h.nodes.get('#event-hover-card').hidden,true);assert.equal(h.nodes.get('#event-hover-card').innerHTML,'');
+ h.run("pinDay('2026-10-05');pinDay('2026-10-07')");assert.doesNotMatch(h.nodes.get('#event-detail-row').innerHTML,/登堂入室|event-hover-card/);
  assert.match(h.nodes.get('#event-detail-row').innerHTML,/饮食男女/);
- h.run("pinDay('2026-10-07',hoverNode)");assert.equal(h.nodes.get('#event-hover-card').hidden,true);assert.match(h.nodes.get('#event-detail-row').innerHTML,/已固定/);
- assert.match(h.nodes.get('#event-detail-row').innerHTML,/data-inline-review="film-9"/);
+ h.run("selectDayRecord('seed-9-0')");assert.match(h.nodes.get('#activity-'+h.run('selectedDetailId')+' .activity-body').innerHTML,/data-inline-review="film-9"/);
 });
 test('title dashed outline preserves autosizing sibling order and is only visible during editing',t=>{
  const h=harness(t);h.run("pinnedDay='2026-10-05'");const html=h.run("simpleMovieDetail(state.works.find(w=>w.id==='film-7'))");
@@ -245,8 +242,8 @@ test('initial timeline is centered on today and no longer includes the small ran
 test('vertical node titles appear at default zoom, hide at wide zoom and deduplicate names',t=>{
  const h=harness(t);h.run("visualFocus='2026-10-05';visualScale=35.9;renderSchedule()");assert.doesNotMatch(h.main(),/class="node-titles"/);
  h.run('visualScale=36;renderSchedule()');assert.match(h.main(),/class="node-titles"/);
- h.run('visualScale=72;renderSchedule()');assert.match(h.main(),/class="node-titles" aria-hidden="true"><span>登堂入室<\/span><span>分手的决心<\/span>/);
- const safe=h.run("nodeTitleMarkup([{title:'<电影>'},{title:'<电影>'}])");assert.equal((safe.match(/&lt;电影&gt;/g)||[]).length,1);
+ h.run('visualScale=72;renderSchedule()');assert.equal(h.run("nodeTitleMarkup([{title:'A'},{title:'B'}])"),'');
+ const safe=h.run("nodeTitleMarkup([{title:'<电影>'}])");assert.equal((safe.match(/&lt;电影&gt;/g)||[]).length,1);
  const css=fs.readFileSync(__dirname+'/life.css','utf8');assert.match(css,/writing-mode:vertical-rl/);assert.match(css,/text-orientation:upright/);
 });
 test('zoom defers detail changes until settling, avoids morph clones and preserves center',t=>{
@@ -260,7 +257,7 @@ test('zoom defers detail changes until settling, avoids morph clones and preserv
 });
 test('punishment node captions are short, deduplicated and do not replace movie names',t=>{
  const h=harness(t);h.run('visualScale=36');const html=h.run("nodeTitleMarkup([{kind:'punishment',title:'puppy 获得一次机会'},{kind:'punishment',title:'jammy 提出了要求'},{kind:'movie',title:'喜宴'}])");
- assert.equal((html.match(/<span>惩罚<\/span>/g)||[]).length,1);assert.match(html,/<span>喜宴<\/span>/);assert.doesNotMatch(html,/获得|要求|puppy|jammy/);
+ assert.equal(html,'');assert.match(h.run("nodeTitleMarkup([{kind:'punishment',title:'puppy 获得一次机会'}])"),/惩罚/);
 });
 test('inline composer starts with exactly five choices, preserves date and blocks timeline hover',t=>{
  const h=harness(t);h.run('renderSchedule()');assert.doesNotMatch(h.main(),/visual-add|添加一条日程/);assert.match(h.main(),/data-quick=/);
@@ -268,7 +265,7 @@ test('inline composer starts with exactly five choices, preserves date and block
  h.run("LifeComposer.start('2026-10-23')");const panel=h.nodes.get('#schedule-plans'),first=panel.innerHTML;
  assert.equal((first.match(/data-composer="kind"/g)||[]).length,5);assert.doesNotMatch(first,/<input/);
  assert.equal(h.run('LifeComposer.getDraft().values.date'),'2026-10-23');assert.equal(h.run('LifeComposer.getDraft().people'),3);assert.equal(h.run('LifeComposer.getDraft().state'),'plan');
- h.context.hoverNode={};h.run("showDayHover('2026-10-05',hoverNode);toggleDayPin('2026-10-05',hoverNode);renderSchedulePlans()");assert.equal(panel.innerHTML,first);assert.equal(h.run('pinnedDay'),null);
+ h.context.hoverNode={};h.run("toggleDayPin('2026-10-05',hoverNode);renderSchedulePlans()");assert.equal(panel.innerHTML,first);assert.equal(h.run('pinnedDay'),null);
 });
 test('composer existing work selection reaches confirmation without duplicating its metadata',async t=>{
  const h=harness(t);h.run('renderSchedule();LifeComposer.start()');await h.run("LifeComposer.click({dataset:{composer:'kind',value:'movie'}})");
@@ -423,7 +420,7 @@ test('closing hover at press time must not replace the captured plan card or det
  h.context.window.CinemaConsole.planDragUI.hold=drag=>{assert.equal(drag.card.isConnected,true,'charge must be attached to the visible record');};
  h.start();assert.equal(rebuilds,0);assert.equal(h.card.isConnected,true);
  h.run('hideEventHover()');assert.equal(rebuilds,0,'late hover close must not replace a held record');
- h.arm();assert.equal(h.card.isConnected,true);h.run('cancelPlanDrag();hideEventHover()');assert.equal(rebuilds,1,'ordinary hover close still refreshes plans after dragging');
+ h.arm();assert.equal(h.card.isConnected,true);h.run('cancelPlanDrag();hideEventHover()');assert.equal(rebuilds,0,'pointer leave must not replace the plans');
 });
 
 test('pixel zoom mounts bounded labels, refreshes ahead of panning, and preserves original full-window rendering',t=>{
@@ -482,7 +479,7 @@ test('saved film reviews are shown read-only and can be reopened for editing',t=
  assert.match(edit,/value="8.5"/);
 });
 
-test('photos without a date appear once on the latest completed game moment',t=>{
+test('unlinked photos stay on their unique upload day when later game moments are added',t=>{
  const h=harness(t);
  const old=h.service.createEvent({kind:'game',workTitle:'联机测试',date:'2026-12-04',state:'done'},'puppy');
  const latest=h.service.createEvent({workId:old.workId,date:'2026-12-06',state:'done',note:'这一次的想法'},'puppy');
@@ -491,7 +488,10 @@ test('photos without a date appear once on the latest completed game moment',t=>
  const legacy='11111111-1111-4111-8111-111111111111', linked='22222222-2222-4222-8222-222222222222';
  h.service.uploadGameImage(old.workId,{imageId:legacy,jpeg},'puppy');
  h.service.uploadGameImage(old.workId,{imageId:linked,jpeg,eventId:old.id},'puppy');
+ h.service.createEvent({workId:old.workId,date:'2026-12-12',state:'done'},'puppy');
  h.context.updated=h.service.snapshot('puppy');h.context.oldId=old.id;h.context.latestId=latest.id;
+ const images=h.context.updated.works.find(w=>w.id===old.workId).gameImages;
+ images.find(i=>i.id===legacy).uploadDate='2026-12-06';
  h.run("state=updated;page='game';renderLibrary()");
  const rows=h.main().split('<article class="game-moment">');
  assert.equal(rows.filter(row=>row.includes(legacy)).length,1);
@@ -506,6 +506,11 @@ test('photos without a date appear once on the latest completed game moment',t=>
  assert.match(photo,/这一次的想法/);
  assert.match(photo,new RegExp(legacy));
  assert.doesNotMatch(photo,new RegExp(linked));
+ h.run("state.events.push({...state.events.find(e=>e.id===latestId),id:'another'});state={...state};renderLibrary()");
+ assert.doesNotMatch(h.main(),new RegExp(legacy));
+ delete images.find(i=>i.id===legacy).uploadDate;
+ h.run("state.events.pop();state={...state};renderLibrary()");
+ assert.doesNotMatch(h.main(),new RegExp(legacy));
 });
 test('film editor and filter share fixed formats and reflect saved changes',t=>{
  const h=harness(t),formats=require('./film-metadata.js').FILM_FORMATS;
@@ -812,4 +817,62 @@ test('review chips have stable owners and concealed notes never enter the table 
  assert.doesNotMatch(h.run("libraryCell(film,'jammy')"),/8\.6|保密/);
  film.reviews.jammy.hidden=false;
  assert.match(h.run("libraryCell(film,'jammy')"),/data-owner="jammy"[^>]*>8\.6分</);
+});
+
+test('new movie and game attachments keep a single visible file control and preserve single vs multiple selection',t=>{
+ const h=harness(t);
+ for(const kind of ['movie','game']){
+  const html=h.run("quickAttachment('"+kind+"')");
+  assert.doesNotMatch(html,/data-paste-files|拖入图片|粘贴图片/);
+  assert.match(html,/type="file"/);
+  assert.equal(html.includes('multiple'),kind==='game');
+ }
+ assert.equal(h.run("quickAttachment('other')"),'');
+});
+test('retrying a new movie poster saves the original event only once',async t=>{
+ const h=harness(t),status={},error={},submit={},input={files:[{type:'image/png'}],closest:()=>({querySelector:()=>status})};
+ const form={isConnected:true,querySelector:s=>s==='.form-error'?error:submit};
+ const data={kind:'movie',workTitle:'Attachment test',participants:3,date:'2026-12-12',state:'done'};
+ let events=0,uploads=0;
+ Object.assign(h.context,{form,input,data,readState:()=>h.service.snapshot('puppy'),mockSave:async(path,method,body)=>{
+  if(path==='/api/events'){events++;return h.service.createEvent(body,'puppy');}
+  assert.match(path,/^\/api\/posters\/local\//);
+  if(++uploads===1)throw Error('Failed to fetch');
+  return h.service.uploadPoster(path.split('/').at(-1),body,'puppy');
+ }});
+ h.run("api=mockSave;imageToJpeg=async()=>'/9j/4AAC/9k=';refresh=async()=>{state=readState()}");
+ await h.run('saveQuickWithImages(form,data,input,true)');
+ assert.equal(events,1);assert.equal(input.disabled,true);assert.match(error.textContent,/重试/);
+ const saved=await h.run('saveQuickWithImages(form,data,input,true)');
+ assert.equal(events,1);assert.equal(uploads,2);
+ assert.ok(h.service.snapshot('puppy').works.find(w=>w.id===saved.workId).posters.puppy.url);
+});
+test('activity disclosure reuses draft nodes, closes siblings and never opens a dialog',t=>{
+ const h=harness(t);
+ h.run("renderSchedule();pinDay('2026-10-05');selectDayRecord('seed-7-0')");
+ const body=h.nodes.get('#activity-seed-7-0 .activity-body');
+ const panel=h.nodes.get('#activity-seed-7-0');
+ assert.equal(panel.inert,false);
+ body.innerHTML='unsaved draft';
+ h.run("selectDayRecord('seed-8-0')");
+ assert.equal(panel.inert,true);
+ h.run("selectDayRecord('seed-7-0')");
+ assert.equal(body.innerHTML,'unsaved draft');
+ assert.equal(panel.inert,false);
+ h.run("selectDayRecord('seed-7-0')");
+ assert.equal(panel.inert,true);
+ assert.equal(h.run('selectedDetailId'),null);
+ assert.ok(!h.nodes.get('#modal')?.innerHTML);
+});
+
+test('expanded activity upload targets the game event and respects evidence permissions',t=>{
+ const h=harness(t);
+ const game=h.run("activityUpload({kind:'game',workId:'game-1',id:'round-2'})");
+ assert.match(game,/data-game-upload="game-1" data-moment-event="round-2"/);
+ h.run("state.demands=[{id:'proof',target:'jammy',state:'requested'}]");
+ assert.equal(h.run("activityUpload({demandId:'proof'})").includes('type="file"'),false);
+ h.run("state.demands[0].target='puppy'");
+ assert.match(h.run("activityUpload({demandId:'proof'})"),/data-evidence-upload="proof"/);
+ h.run("state.demands[0].state='done'");
+ assert.doesNotMatch(h.run("activityUpload({demandId:'proof'})"),/type="file"/);
 });

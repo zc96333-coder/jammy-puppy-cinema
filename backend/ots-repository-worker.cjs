@@ -111,6 +111,11 @@ async function realGetRangeAll(bucket){
 }
 async function realExec(cmd){
  const table=T(cmd.table);
+ if(cmd.op==='imageTimestamp'){
+  const {row}=await call('getRow',{tableName:DOCS,primaryKey:PK_DOCS('gameImageFiles',cmd.id),columnsToGet:['version'],maxVersions:1});
+  const version=row?.attributes?.find(a=>a.columnName==='version');
+  return Number(version?.columnValue)===1?Number(version.timestamp):null;
+ }
  if(cmd.op==='ensure'){
   const {tableNames}=await call('listTable',{});
   if(!tableNames.includes(DOCS))await call('createTable',{tableMeta:{tableName:DOCS,primaryKey:[{name:'bucket',type:'STRING'},{name:'id',type:'STRING'}]},tableOptions:{timeToLive:-1,maxVersions:1},reservedThroughput:{capacityUnit:{read:0,write:0}}});

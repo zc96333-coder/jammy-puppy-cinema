@@ -27,7 +27,7 @@ function toast(message){
  clearTimeout(toast.timer);
  toast.timer=setTimeout(()=>node.classList.remove('visible'),3500);
 }
-async function refresh(renderPage=true){state=await api('/api/state');$('#sync-status').textContent='已连接共享服务';if(renderPage&&!activeCell?.box.isConnected&&!planDrag&&!axisPan&&!nativeAxisScroll&&!motionFrame&&!zoomFrame&&!activeDay&&!pinnedDay&&!LifeComposer.isOpen())render();}
+async function refresh(renderPage=true){state=await api('/api/state');$('#sync-status').textContent='已连接共享服务';if(renderPage&&!activeCell?.box.isConnected&&!planDrag&&!axisPan&&!nativeAxisScroll&&!motionFrame&&!zoomFrame&&!pinnedDay&&!LifeComposer.isOpen())render();}
 async function mutate(path,method,body,close=true){if(busy)return;busy=true;document.querySelectorAll('#modal [type=submit]').forEach(b=>b.disabled=true);try{const result=await api(path,method,body);if(close)$('#modal').close();await refresh();return result;}catch(error){const node=LifeComposer.isOpen()?$('#quick-form .form-error'):$('#modal')?.open?$('#modal .form-error'):null;if(node)node.textContent=error.message;else toast(error.message);}finally{busy=false;document.querySelectorAll('#modal [type=submit]').forEach(b=>b.disabled=false);}}
 function accountAvatar(owner){
  const v=state.avatars?.[owner];
@@ -128,7 +128,7 @@ function navigation(){
  document.querySelectorAll('[data-page]').forEach(b=>b.classList.toggle('active',b.dataset.page===page.split('/')[0]));
  const identity=$('#identity'),account=$('#account-menu');
  if(account?.dataset.person!==person||account?.dataset.avatar!==String(state.avatars?.[person]||0)){
-  identity.innerHTML=`<details id="account-menu" class="account-menu" data-avatar="${state.avatars?.[person]||0}" data-person="${esc(person)}"><summary id="account-settings" class="account-button" aria-label="${esc(person)} 的账户设置">${accountAvatar(person)}<span>${esc(person)}</span><span class="account-chevron" aria-hidden="true"></span></summary><div class="account-dropdown"><button type="button" id="pick-avatar">${state.avatars?.[person]?'更换头像':'上传头像'}</button><input id="avatar-file" hidden type="file" accept="image/jpeg,image/png,image/webp">${preview?'<button type="button" id="switch-person">切换身份</button>':'<button type="button" id="logout" class="account-logout"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M10 5H5v14h5m-1-7h10m-4-4 4 4-4 4"/></svg><span>退出登录</span></button>'}</div></details>`;
+  identity.innerHTML=`<details id="account-menu" class="account-menu" data-avatar="${state.avatars?.[person]||0}" data-person="${esc(person)}"><summary id="account-settings" class="account-button" aria-label="${esc(person)} 的账户设置">${accountAvatar(person)}<span>${esc(person)}</span><span class="account-chevron" aria-hidden="true"></span></summary><div class="account-dropdown"><button type="button" id="pick-avatar">${state.avatars?.[person]?'更换头像':'上传头像'}</button><button type="button" data-paste-files>粘贴头像</button><input id="avatar-file" hidden type="file" accept="image/jpeg,image/png,image/webp">${preview?'<button type="button" id="switch-person">切换身份</button>':'<button type="button" id="logout" class="account-logout"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M10 5H5v14h5m-1-7h10m-4-4 4 4-4 4"/></svg><span>退出登录</span></button>'}</div></details>`;
  }
  $('#preview').innerHTML=preview?'<div class="preview-strip"><span>本地预览身份 · 数据已保存到本机共享数据库</span><span>正式上线须设置 puppy / jammy 密码</span></div>':'';
 }
@@ -400,7 +400,7 @@ function canDragPlan(e){return e.state==='plan'&&!e.chanceId&&(!e.demandId||stat
 function render(){stopHallIndexObserver();if(!person)return renderLogin();document.body?.classList.toggle('visual-schedule-page',page==='schedule');navigation();if(page==='schedule')renderSchedule();else if(page==='daily')renderDaily();else if(['movie/posters','movie/board'].includes(page))renderMovieCards();else if(['game/images','punishment/evidence'].includes(page))renderPosterHall(page.split('/')[0]);else if(['movie','book','game'].includes(page))renderLibrary();else if(page==='punishment')renderPunishments();else renderStats();}
 const T=TimelineEngine;
 let visualScale=36,visualFocus=null,visualScrollLeft=null,axisShift=0,recyclingAxis=false,planDrag=null,planDragFrame=null,planDropClickUntil=0;
-let axisGroups=new Map(),pinnedEventIds=[],pinnedKind=null,selectedDetailId=null;
+let axisGroups=new Map(),pinnedEventIds=[],selectedDetailId=null;
 let axisPaintRange=null;
 let nearbyNode=null,densityGhost=null;
 function clearAxisProximity(){if(nearbyNode){nearbyNode.style.removeProperty?.('--near');nearbyNode.classList.remove('is-near');nearbyNode=null;}}
@@ -495,8 +495,8 @@ function visualIcon(name){
  };
  return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+(paths[name]||paths.other)+'</svg>';
 }
-let activeDay=null,pinnedDay=null;
-let axisPan=null,suppressAxisClickUntil=0,hoverHideTimer=null,motionFrame=0,zoomFrame=0,zoomTarget=36;
+let pinnedDay=null;
+let axisPan=null,suppressAxisClickUntil=0,motionFrame=0,zoomFrame=0,zoomTarget=36;
 let nativeAxisScroll=null,nativeAxisIdle=null;
 const reducedMotion=()=>window.matchMedia?.('(prefers-reduced-motion: reduce)').matches||typeof requestAnimationFrame!=='function';
 const clampScale=v=>Math.max(.25,Math.min(160,v));
@@ -523,7 +523,7 @@ const changingDetail=track.dataset.detail!==T.density(visualScale)||(track.datas
 function zoomAxis(value){
  clearDensityGhost();
  clearAxisProximity();
- const scroll=$('.visual-scroll');if(!scroll)return;stopAxisMotion();if(!window.CinemaPixel||activeDay)hideEventHover();
+ const scroll=$('.visual-scroll');if(!scroll)return;stopAxisMotion();
  const centerDay=(scroll.scrollLeft+scroll.clientWidth/2-80)/visualScale,absoluteDay=T.index($('.visual-track').dataset.start)+centerDay;
  zoomTarget=clampScale(value);if(zoomFrame)cancelAnimationFrame(zoomFrame);
  if(reducedMotion()){setAxisScale(zoomTarget,centerDay,absoluteDay);zoomFrame=0;return;}
@@ -594,15 +594,28 @@ function updateVisualRange(){
  label.textContent=(includeYear?first:first.slice(5)).replaceAll('-','.')+' — '+(includeYear?last:last.slice(5)).replaceAll('-','.');
 }
 function hideEventHover(force=false,preservePlans=false){
- if(force){pinnedDay=null;pinnedEventIds=[];pinnedKind=null;}activeDay=null;clearTimeout(hoverHideTimer);
- document.querySelectorAll('[data-day-group]').forEach(el=>{el.setAttribute('aria-expanded','false');if(force){el.classList.remove('is-pinned');el.setAttribute('aria-pressed','false');}});
- const palette=$('#event-hover-card');if(palette){palette.getAnimations?.().forEach(a=>a.cancel());const close=()=>{if(!activeDay){palette.hidden=true;palette.innerHTML='';palette.inert=false;}};
-  if(!palette.hidden&&!force&&!axisPan?.moved&&!zoomFrame&&!reducedMotion()&&palette.animate){palette.inert=true;const shrink=palette.animate([{opacity:1,scale:'1'},{opacity:0,scale:'.94'}],{duration:150,easing:'ease-out'});shrink.finished.then(close).catch(()=>{});}else close();}
- if(!pinnedDay){selectedDetailId=null;const row=$('#event-detail-row');if(row){row.hidden=true;row.innerHTML='';}if(!preservePlans&&!planDrag)renderSchedulePlans();}
+ if(!force)return;
+ pinnedDay=null;pinnedEventIds=[];selectedDetailId=null;
+ syncDaySelection();
+ const row=$('#event-detail-row'),plans=$('#schedule-plans');
+ if(row)row.hidden=true;
+ if(plans&&!preservePlans&&!planDrag)plans.hidden=false;
 }
-function pinDay(date,node,eventId=null){
- pinnedEventIds=eventsForAxisNode(date).map(e=>e.id);if(eventId)selectedDetailId=eventId;pinnedKind=eventsForAxisNode(date).find(e=>e.id===eventId)?.kind||node.dataset?.kind||null;pinnedDay=date;const anchor=$('[data-day-group="'+date+'"]');showDayHover(date,typeof anchor?.getBoundingClientRect==='function'?anchor:node,true);
- document.querySelectorAll('[data-day-group]').forEach(el=>{el.classList.toggle('is-pinned',el.dataset.dayGroup===date);el.setAttribute('aria-pressed',String(el.dataset.dayGroup===date));});
+function syncDaySelection(){
+ document.querySelectorAll('[data-day-group]').forEach(el=>{
+  const selected=el.dataset.dayGroup===pinnedDay;
+  el.classList.toggle('is-pinned',selected);
+  el.setAttribute('aria-pressed',String(selected));
+ });
+}
+function pinDay(date){
+ if(planDrag||axisPan?.moved||LifeComposer.isOpen())return;
+ const events=eventsForAxisNode(date).sort((a,b)=>a.date.localeCompare(b.date));
+ if(!events.length)return;
+ pinnedEventIds=events.map(e=>e.id);
+ pinnedDay=date;
+ syncDaySelection();
+ selectedDetailId=null;showEventDetail();
 }
 function toggleDayPin(date,node){if(LifeComposer.isOpen())return;if(pinnedDay===date)hideEventHover(true);else pinDay(date,node);}
 function renderSchedulePlans(){
@@ -611,53 +624,6 @@ function renderSchedulePlans(){
  const plans=visibleEvents().filter(e=>e.state==='plan').sort((a,b)=>a.date.localeCompare(b.date)||a.id.localeCompare(b.id));
  panel.hidden=false;panel.innerHTML=LifeComposer.tabsHTML(plans.length)+
  (plans.length?'<div class="schedule-plan-list">'+plans.map(e=>'<article class="schedule-plan" data-plan-id="'+e.id+'">'+(canDragPlan(e)?'<button type="button" class="plan-drag-handle" data-plan-drag="'+e.id+'" aria-label="拖到时间轴为'+esc(e.title)+'选择日期" title="拖到时间轴">⠿</button>':'')+'<button class="plan-main" data-event="'+e.id+'"><span class="plan-glyph" style="color:'+colors[e.kind]+'">'+eventArtwork(e)+'</span><span class="plan-title">'+esc(e.title)+'<small>'+eventDateLabel(e)+' · '+peopleText(e.participants)+'</small></span></button>'+(canDragPlan(e)?'<button class="plan-date-edit" data-plan-date="'+e.id+'" aria-label="选择日期" title="选择日期">'+visualIcon('calendar')+'</button>':'')+(!e.demandId?'<button class="plan-done" data-mark-done="'+e.id+'" aria-label="标记'+esc(e.title)+'做了" title="做了">'+visualIcon('check')+'</button>':'')+'</article>').join('')+'</div>':'<p class="plans-empty">暂时没有计划</p>');
-}
-function groupActivities(events,key){
- const groups=new Map();
- for(const event of events){
-  const value=key(event);
-  if(!groups.has(value))groups.set(value,[]);
-  groups.get(value).push(event);
- }
- return groups;
-}
-function showDayHover(date,node,force=false){
- if(planDrag||LifeComposer.isOpen())return;
- if(pinnedDay&&!force)return;
- if(axisPan?.moved)return;clearTimeout(hoverHideTimer);
- const events=eventsForAxisNode(date).sort((a,b)=>a.id.localeCompare(b.id)),card=$('#event-hover-card');if(!events.length||!card)return;
- const changed=activeDay!==date;activeDay=date;document.querySelectorAll('[data-day-group]').forEach(el=>el.setAttribute('aria-expanded',String(el.dataset.dayGroup===date)));
- if(events.length===1){
-  card.getAnimations?.().forEach(a=>a.cancel());card.hidden=true;card.inert=false;card.innerHTML='';
-  if(changed||force||selectedDetailId!==events[0].id)showEventDetail(events[0]);
-  return;
- }
- const categories=[...groupActivities(events,e=>e.kind).values()];
- card.innerHTML=categories.map(items=>{
-  const e=items.find(item=>item.id===selectedDetailId)||items[0];
-  const titles=items.map(item=>item.title).join('、');
-  const draggable=items.length===1&&!e.demandId&&!e.chanceId;
-  return '<button type="button" class="day-event-icon" data-event-kind="'+e.kind+'" data-visual-event="'+esc(e.id)+'"'+(draggable?' data-drag-event="'+esc(e.id)+'" draggable="true"':'')+' style="--node-color:'+colors[e.kind]+'" aria-label="'+esc(labels[e.kind]+'，'+items.length+'条记录：'+titles)+'" title="'+esc(titles)+'">'+eventArtwork(e)+'</button>';
- }).join('');
- card.getAnimations?.().forEach(a=>a.cancel());card.hidden=false;card.inert=false;const box=node.getBoundingClientRect(),width=Math.min(window.innerWidth-24,categories.length*44+16);
- card.style.width=width+'px';card.style.left=Math.max(12,Math.min(window.innerWidth-width-12,box.left+box.width/2-width/2))+'px';card.style.top=Math.max(12,box.top-60)+'px';
- const chosen=events.find(e=>e.id===selectedDetailId)||events[0];
- if(changed||force||chosen.id!==selectedDetailId)showEventDetail(chosen);
- if(changed&&!reducedMotion()){
-  card.animate?.([{opacity:0,transform:'translateY(5px) scale(.94)'},{opacity:1,transform:'translateY(0) scale(1)'}],{duration:380,easing:'cubic-bezier(.16,1,.3,1)'});
-  card.querySelectorAll?.('.day-event-icon').forEach((icon,i)=>icon.animate?.([{opacity:0,translate:((categories.length-1)/2-i)*12+'px 5px',scale:'.7'},{opacity:1,translate:'0px 0',scale:'1'}],{duration:420,delay:Math.min(i,8)*22,easing:'cubic-bezier(.16,1,.3,1)',fill:'backwards'}));
- }
-}
-function highlightDayEvent(id){
- document.querySelectorAll('[data-detail-event]').forEach(el=>el.classList.toggle('is-highlighted',el.dataset.detailEvent===id));
- const kind=visibleEvents().find(e=>e.id===id)?.kind;
- document.querySelectorAll('.day-event-icon').forEach(el=>el.classList.toggle('active',el.dataset.eventKind===kind));
-}
-function showEventHover(id,node){
- const event=visibleEvents().find(e=>e.id===id);if(!event)return;clearTimeout(hoverHideTimer);
- if(pinnedDay){if(selectedDetailId===id)highlightDayEvent(id);return;}
- if(!activeDay||!eventsForAxisNode(activeDay).some(e=>e.id===id))showDayHover(event.date,node);
- if(selectedDetailId!==id)showEventDetail(event);else highlightDayEvent(id);
 }
 function movieRatingBar(review,p,editable){
  const score=!review?.hidden&&review?.score!=null?Number(review.score):null,percent=score===null?0:score*10;
@@ -985,6 +951,11 @@ async function imageToJpeg(file,avatar=false){
   throw Error('图片压缩后仍过大，请换一张图片。');
  }finally{bitmap?.close();}
 }
+function expandedActivity(target,dropping){
+ const card=target?.closest?.('.activity-card');
+ if(card)return card.querySelector?.('.activity-fold.is-open .activity-detail');
+ if(!dropping&&target===document.body)return document.querySelector?.('.activity-fold.is-open .activity-detail');
+}
 function posterDestination(target,dropping=false){
  const dialog=$('#modal');
  if(dialog.open){
@@ -995,6 +966,9 @@ function posterDestination(target,dropping=false){
   if(cover?.dataset?.posterPicker)return {id:cover.dataset.posterPicker,region:cover,status:dialog.querySelector('.cover-error')};
   return null;
  }
+ const detail=expandedActivity(target,dropping);
+ const poster=detail?.querySelector('[data-poster-picker]');
+ if(poster)return {id:poster.dataset.posterPicker,region:poster,detail};
  if(!dropping&&target?.closest?.('input,textarea,select,[contenteditable=true]'))return null;
  const row=target?.closest?.('.movie-table-list tr,.movie-poster-card,.movie-watchlist li,.simple-movie-detail');
  const source=row?.matches('.movie-poster-card')?row:row?.querySelector('[data-work],[data-poster-picker]');
@@ -1042,6 +1016,11 @@ async function uploadPosterFiles(dest,files){
   Object.assign(current,{posters:saved.posters,version:saved.version});
   const url=esc(personPoster(current,owner).url);
   if(dest.picker&&dest.region.isConnected&&$('#modal').open)$('#modal').close();
+  if(dest.detail){
+   dest.region.innerHTML='<img src="'+url+'" alt="">更换海报';
+   const title=dest.detail.querySelector('[data-inline-work]');
+   if(title)title.dataset.version=saved.version;
+  }
   if(dest.region.matches('.work-cover')){
    dest.region.innerHTML='<img src="'+url+'" referrerpolicy="no-referrer" alt="">';
    dest.region.setAttribute('aria-label','更换我的海报');
@@ -1053,7 +1032,7 @@ async function uploadPosterFiles(dest,files){
    cover.querySelector('img')?.remove();
    cover.insertAdjacentHTML('beforeend','<img src="'+url+'" alt="">');
   }
-  if(!dest.status)toast('《'+work.title+'》海报已更新');
+  if(!dest.status&&!dest.detail)toast('《'+work.title+'》海报已更新');
  }catch(error){posterMessage(dest,imageUploadError(error));}
  finally{busy=false;dest.region.removeAttribute('aria-busy');}
 }
@@ -1063,7 +1042,12 @@ function transferTarget(target,dropping=false){
   if(!dialog.contains(target)||(dropping&&!target.closest('.modal-body')))return null;
   return dialog.querySelector('input[type=file]:not(:disabled)');
  }
- return target?.closest?.('.demand-card,.game-image-upload')?.querySelector('input[type=file]:not(:disabled)');
+ const detail=expandedActivity(target,dropping);
+ if(detail)return detail.querySelector('input[type=file]:not(:disabled)');
+ const zone=target?.closest?.('.game-image-upload,.demand-card,#account-menu,[data-composer-form]');
+ if(zone?.id==='account-menu')return $('#avatar-file');
+ if(zone?.hasAttribute?.('data-composer-form'))return zone.querySelector('[data-composer-step]:not([hidden]) input[type=file]:not(:disabled)');
+ return zone?.querySelector('input[type=file]:not(:disabled)');
 }
 function transferImages(input,files){
  if(busy)return toast('正在保存，请稍后重试');
@@ -1089,7 +1073,7 @@ document.addEventListener('dragover',event=>{
  const dest=posterDestination(event.target,true);
  const input=dest?null:transferTarget(event.target,true);
  event.dataTransfer.dropEffect=dest||input?'copy':'none';
- const region=dest?.region||input?.closest('.modal-body,.demand-card,.game-image-upload');
+ const region=dest?.detail?.closest('.activity-card')||dest?.region||input?.closest('.activity-card,.game-image-upload,#account-menu,.modal-body,.demand-card');
  if(region===activeDrop)return;
  clearImageDrop();
  activeDrop=region;
@@ -1126,9 +1110,55 @@ function pasteImages(event){
  transferImages(input,files);
 }
 document.addEventListener('paste',pasteImages);
-function imageUploadError(error){return error.name==='InvalidStateError'?'无法读取图片，请换一张重试。':error.message;}
-function gameImageInput(workId,eventId){
- return `<div class="game-image-upload"><label class="game-image-action moment-photo-action"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3" y="5" width="18" height="14" rx="3"/><circle cx="9" cy="10" r="1.5"/><path d="m4 17 5-4 3 2 4-4 4 5"/></svg><span>添加照片</span><input aria-label="添加照片" type="file" accept="${imageAccept}" multiple ${workId?`data-game-upload="${esc(workId)}" data-moment-event="${esc(eventId||'')}"`:'id="quick-game-images"'}></label><span class="game-image-status" role="status"></span></div>`;
+function imageUploadError(error){if(error.message==='Failed to fetch')return '网络连接失败，请重试。';return error.name==='InvalidStateError'?'无法读取图片，请换一张重试。':error.message;}
+function quickAttachment(kind){
+ if(kind==='game')return gameImageInput();
+ if(kind!=='movie')return '';
+ return `<div class="game-image-upload"><label class="game-image-action moment-photo-action">添加海报<input id="quick-poster" aria-label="添加海报" type="file" accept="${imageAccept}"></label><span class="game-image-status" role="status"></span></div>`;
+}
+async function pasteFiles(button){
+ const region=button.closest('.game-image-upload,#account-menu');
+ const input=region.querySelector('input[type=file]');
+ if(!input||input.disabled||busy)return;
+ const report=message=>{
+  const status=region.querySelector('[role=status]');
+  if(status)status.textContent=message;
+  else toast(message);
+ };
+ try{
+  const files=[];
+  for(const item of await navigator.clipboard.read()){
+   const type=item.types.find(t=>imageAccept.split(',').includes(t));
+   if(type)files.push(new File([await item.getType(type)],'clipboard.'+type.split('/')[1],{type}));
+  }
+  if(!input.isConnected||input.disabled)return;
+  if(!files.length)return report('请先复制图片本身。');
+  transferImages(input,files);
+ }catch{report('无法读取剪贴板，请直接按 Ctrl / ⌘ + V。');}
+}
+function previewAttachments(input){
+ const region=input.closest('.game-image-upload'),status=region.querySelector('[role=status]');
+ status.textContent='';
+ for(const [i,file] of Array.from(input.files).entries()){
+  const remove=document.createElement('button'),img=document.createElement('img');
+  remove.type='button';remove.className='attachment-preview';
+  remove.setAttribute('aria-label','移除第 '+(i+1)+' 张图片');
+  const url=URL.createObjectURL(file);
+  img.onload=img.onerror=()=>URL.revokeObjectURL(url);
+  img.src=url;img.alt='';
+  remove.append(img);
+  remove.onclick=()=>{
+   if(busy||input.disabled)return;
+   const dt=new DataTransfer();
+   Array.from(input.files).forEach((f,index)=>{if(index!==i)dt.items.add(f);});
+   input.files=dt.files;
+   previewAttachments(input);
+  };
+  status.append(remove);
+ }
+}
+function gameImageInput(workId,eventId,eventOnly=false){
+ return `<div class="game-image-upload"><label class="game-image-action moment-photo-action"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3" y="5" width="18" height="14" rx="3"/><circle cx="9" cy="10" r="1.5"/><path d="m4 17 5-4 3 2 4-4 4 5"/></svg><span>添加照片</span><input aria-label="添加照片" type="file" accept="${imageAccept}" multiple ${eventOnly?`data-event-upload="${esc(eventId)}"`:workId?`data-game-upload="${esc(workId)}" data-moment-event="${esc(eventId||'')}"`:'id="quick-game-images"'}></label><span class="game-image-status" role="status"></span></div>`;
 }
 async function prepareGameImages(files,remaining=30){
  if(files.length>Math.min(6,remaining))throw Error(remaining<6?`这个游戏还可上传 ${remaining} 张图片。`:'一次最多选择 6 张图片。');
@@ -1136,8 +1166,8 @@ async function prepareGameImages(files,remaining=30){
  for(const file of files)images.push({imageId:crypto.randomUUID(),jpeg:await imageToJpeg(file)});
  return images;
 }
-async function saveGameImages(workId,pending,owner,progress,eventId){
- const path='/api/games/'+encodeURIComponent(workId)+'/images';
+async function saveGameImages(workId,pending,owner,progress,eventId,eventOnly=false){
+ const path=(eventOnly?'/api/events/':'/api/games/')+encodeURIComponent(workId)+'/images';
  while(pending.length){
   if(person!==owner)throw Error('已切换账号，请重新选择图片。');
   progress(`还有 ${pending.length} 张待上传…`);
@@ -1149,7 +1179,8 @@ const quickImageJobs=new WeakMap(),gameImageRetries=new WeakMap();
 async function uploadGameFiles(input,files){
  if(busy)return;
  const container=input.closest('.game-image-upload'),status=container.querySelector('[role=status]');
- const work=state.works.find(w=>w.id===input.dataset.gameUpload),owner=person;
+ const eventOnly=!!input.dataset.eventUpload;
+ const work=eventOnly?state.events.find(e=>e.id===input.dataset.eventUpload):state.works.find(w=>w.id===input.dataset.gameUpload),owner=person;
  if(!work)return;
  busy=true;input.disabled=true;
  const oldRetry=container.querySelector('[data-retry-game-images]');
@@ -1157,16 +1188,27 @@ async function uploadGameFiles(input,files){
  let pending=gameImageRetries.get(input),count=0;
  try{
   status.textContent='正在处理图片…';
-  if(files)pending=await prepareGameImages(files,30-(work.gameImages?.length||0));
+  if(files)pending=await prepareGameImages(files,30-((eventOnly?work.images:work.gameImages)?.length||0));
   if(!pending?.length)return;
   count=pending.length;
   gameImageRetries.set(input,pending);
-  await saveGameImages(work.id,pending,owner,text=>status.textContent=text,input.dataset.momentEvent);
+  await saveGameImages(work.id,pending,owner,text=>status.textContent=text,input.dataset.momentEvent,eventOnly);
   gameImageRetries.delete(input);
   await refresh(false);
   if(page==='game/images'||page==='game')render();
   if(input.isConnected){
-   status.textContent=`已上传 ${count} 张`;
+   const detail=input.closest('.activity-detail');
+   if(detail){
+    const event=visibleEvents().find(e=>e.id===detail.dataset.detailEvent);
+    if(event){
+     const current=state.works.find(w=>w.id===event.workId);
+     const images=eventOnly?event.images:gameImagesForEvent(current,event,visibleEvents());
+     detail.querySelector('.activity-images').innerHTML=gameMomentImages(images||[],event);
+     const editor=detail.querySelector('[data-inline-event]');
+     if(eventOnly&&editor)editor.dataset.version=event.version;
+    }
+    status.textContent='';
+   }else status.textContent=`已上传 ${count} 张`;
    const view=container.parentElement.querySelector('[data-view-game-images]');
    if(view)view.hidden=false;
   }
@@ -1182,20 +1224,14 @@ function partnerReviewCard(work,p){
  const review=work.reviews?.[p];
  return '<section class="partner-review"><div class="review-flip"><div class="review-flip-inner"><div class="review-face review-cover">'+posterBackdrop(work,p)+'<button type="button" data-flip-review aria-label="翻面查看 '+p+' 的评价" aria-expanded="false"><span class="review-cover-symbol">'+visualIcon('film')+'</span><span>'+p+'</span><small>点击翻面</small></button></div><div class="review-face review-front" aria-hidden="true" inert><div class="review-front-heading"><span>'+p+'</span><button type="button" data-flip-review aria-label="翻回卡片背面">↶</button></div>'+movieRatingBar(review,p,false)+'<p class="movie-review-note">'+esc(review?.hidden?'待揭晓':review?.note||'')+'</p></div></div></div></section>';
 }
-function ensureDetailPinned(target){
- if(pinnedDay)return;const article=target.closest('[data-detail-event]'),e=visibleEvents().find(item=>item.id===article?.dataset.detailEvent);if(!e)return;
- pinnedEventIds=eventsForAxisNode(activeDay||e.date).map(item=>item.id);pinnedDay=activeDay||e.date;clearTimeout(hoverHideTimer);
- $('#event-detail-row').insertAdjacentHTML('afterbegin','<div class="pinned-heading"><span>'+esc(pinnedDay)+' · 已固定</span><button id="unpin-day">取消固定</button></div>');
- document.querySelectorAll('[data-day-group]').forEach(el=>{el.classList.toggle('is-pinned',el.dataset.dayGroup===pinnedDay);el.setAttribute('aria-pressed',String(el.dataset.dayGroup===pinnedDay));});
-}
 function flipPartnerReview(button){
- ensureDetailPinned(button);const card=button.closest('.review-flip'),flipped=card.classList.toggle('is-flipped'),front=card.querySelector('.review-front'),cover=card.querySelector('.review-cover');
+ const card=button.closest('.review-flip'),flipped=card.classList.toggle('is-flipped'),front=card.querySelector('.review-front'),cover=card.querySelector('.review-cover');
  front.inert=!flipped;cover.inert=flipped;front.setAttribute('aria-hidden',String(!flipped));cover.setAttribute('aria-hidden',String(flipped));
  cover.querySelector('button').setAttribute('aria-expanded',String(flipped));(flipped?front:cover).querySelector('button')?.focus();
 }
 function simpleMovieDetail(work,event){
 const title=pinnedDay?'<form class="movie-title-form" data-inline-work="'+work.id+'" data-version="'+work.version+'"><span class="title-autosize"><span class="movie-title-measure" aria-hidden="true">'+esc(work.title)+'</span><input name="title" aria-label="电影名" value="'+esc(work.title)+'" maxlength="200" required>'+titleEditOutline()+'</span><button type="submit" aria-label="保存电影名" title="保存电影名">'+visualIcon('check')+'</button><p class="form-error" role="alert"></p></form>':'<h2>'+esc(work.title)+'</h2>';
- const metadata='<div class="movie-meta">'+(event&&(event.episode||isSeries(work.type))?'<button class="tiny-button" data-event="'+event.id+'">'+(event.episode?'第'+event.episode+'集':'补记集数')+'</button>':'')+(work.year?'<span>'+esc(work.year)+'</span>':'')+(work.director?'<span>导演 '+esc(work.director)+'</span>':'')+(work.douban?.id?'<a target="_blank" rel="noopener" href="https://movie.douban.com/subject/'+esc(work.douban.id)+'/">豆瓣'+' ↗</a>':'')+'<button class="poster-picker-button" data-poster-picker="'+work.id+'">'+esc(person)+' 海报</button></div>';
+ const metadata='<div class="movie-meta">'+(event&&(event.episode||isSeries(work.type))?'<button class="tiny-button" data-event="'+event.id+'">'+(event.episode?'第'+event.episode+'集':'补记集数')+'</button>':'')+(work.year?'<span>'+esc(work.year)+'</span>':'')+(work.director?'<span>导演 '+esc(work.director)+'</span>':'')+(work.douban?.id?'<a target="_blank" rel="noopener" href="https://movie.douban.com/subject/'+esc(work.douban.id)+'/">豆瓣'+' ↗</a>':'')+'<button class="poster-picker-button" data-poster-picker="'+work.id+'">'+(personPoster(work)?.url?'<img src="'+esc(personPoster(work).url)+'" alt="">更换海报':esc(person)+' 海报')+'</button></div>';
  return '<div class="simple-movie-detail"><div class="movie-header">'+title+metadata+'</div><div class="movie-person-reviews">'+['puppy','jammy'].map(p=>{
   const review=work.reviews?.[p],editable=p===person;
   if(!editable)return partnerReviewCard(work,p);
@@ -1212,24 +1248,71 @@ function eventDetailHTML(event){
  (work?'<div class="detail-reviews">'+['puppy','jammy'].map(p=>{const review=work.reviews?.[p];return '<section><span class="detail-label">'+p+' 的评分与感受</span><strong>'+(review?.hidden?'待揭晓':review?.score!=null?Number(review.score).toFixed(1):'未评分')+'</strong><p>'+esc(review?.hidden?'双方提交后展示':review?.note||'暂无感受')+'</p></section>';}).join('')+
  '</div>':'')+
  (event.note?'<p class="detail-note"><span class="detail-label">这次的备注</span>'+esc(event.note)+'</p>':'')+
- (work?.kind==='game'?gameMomentImages(gameImagesForEvent(work,event,visibleEvents()),event):'')+
+ (work?.kind==='game'?'<div class="activity-images">'+gameMomentImages(gameImagesForEvent(work,event,visibleEvents()),event)+'</div>':event.kind==='book'||event.kind==='other'?'<div class="activity-images">'+gameMomentImages(event.images||[],event)+'</div>':'')+
  (chance?'<p class="detail-note">'+esc(chance.owner)+' 获得 '+esc(chance.count)+' 次机会 · 已使用 '+esc(chance.spent)+' 次'+(chance.reason?' · '+esc(chance.reason):'')+'</p>':'')+
  (demand?'<p class="detail-note">'+esc(demand.owner)+' → '+esc(demand.target)+' · '+(demand.state==='done'?'已完成':'已提出要求')+'</p>':'');
 }
-function showEventDetail(event,highlight=true){
+function activityUpload(event){
+ if(event.kind==='game'&&event.workId)return gameImageInput(event.workId,event.id);
+ if(['other','book'].includes(event.kind))return gameImageInput(null,event.id,true);
+ const demand=state.demands.find(d=>d.id===event.demandId);
+ return demand?activityEvidence(demand):'';
+}
+function activityEvidence(d){
+ return '<div class="activity-evidence">'+evidenceUpload(d)+(d.evidence?.length?'<button type="button" class="secondary" data-view-evidence="'+esc(d.id)+'">查看证据 · '+d.evidence.length+'</button>':'')+'</div>';
+}
+function setActivityOpen(id,open){
+ const button=$('[data-day-record="'+id+'"]'),panel=$('#activity-'+id);
+ if(!button||!panel)return;
+ button.setAttribute('aria-expanded',String(open));
+ panel.inert=!open;
+ panel.classList.toggle('is-open',open);
+}
+function selectDayRecord(id){
+ const event=eventsForAxisNode(pinnedDay).find(e=>e.id===id);
+ if(!event)return;
+ const previous=selectedDetailId;
+ if(previous)setActivityOpen(previous,false);
+ selectedDetailId=null;
+ if(id===previous)return;
+ const body=$('#activity-'+id+' .activity-body');
+ if(!body)return;
+ if(!body.innerHTML){
+  const note=event.kind==='movie'&&event.note?'<p class="detail-note">'+esc(event.note)+'</p>':'';
+  const edit=event.kind==='movie'?'<button type="button" class="tiny-button" data-event="'+esc(id)+'">编辑日程</button>':'';
+  body.innerHTML='<article class="day-detail-item activity-detail" data-detail-event="'+esc(id)+'">'+eventDetailHTML(event)+note+activityUpload(event)+inlineDayEditor(event)+edit+'</article>';
+ }
+ selectedDetailId=id;
+ setActivityOpen(id,true);
+}
+function activitySummary(e,multiDate){
+ const work=state.works.find(w=>w.id===e.workId);
+ const scores=['puppy','jammy'].map(owner=>{
+  const score=hallScore(work?.reviews?.[owner]);
+  return score?scoreChip(owner,score):'';
+ }).join('');
+ const meta=[multiDate?eventDateLabel(e):'',labels[e.kind],peopleText(e.participants),e.state==='plan'?'计划':'已完成'].filter(Boolean).join(' · ');
+ return '<div class="activity-card"><button type="button" class="activity-entry" aria-expanded="false" aria-controls="activity-'+esc(e.id)+'" data-day-record="'+esc(e.id)+'"'+(!e.demandId&&!e.chanceId?' draggable="true" data-drag-event="'+esc(e.id)+'"':'')+'><span class="activity-symbol" style="color:'+colors[e.kind]+'">'+eventArtwork(e)+'</span><span class="activity-copy"><strong>'+esc(e.title)+'</strong><small>'+esc(meta)+'</small>'+(e.note?'<span>'+esc(e.note)+'</span>':'')+'</span>'+(scores?'<span class="activity-scores">'+scores+'</span>':'')+'<span class="activity-arrow" aria-hidden="true">›</span></button><div class="activity-fold" id="activity-'+esc(e.id)+'" inert><div class="activity-body"></div></div></div>';
+}
+function showEventDetail(){
  const row=$('#event-detail-row');if(!row)return;
+ const records=eventsForAxisNode(pinnedDay).sort((a,b)=>a.date.localeCompare(b.date));
+ if(!records.length)return hideEventHover(true);
  const plans=$('#schedule-plans');if(plans)plans.hidden=true;
- selectedDetailId=event.id;
- const records=pinnedDay&&pinnedKind?eventsForAxisNode(pinnedDay).filter(e=>e.kind===pinnedKind):[event];
- row.innerHTML=(pinnedDay?'<div class="pinned-heading"><span>'+esc(pinnedDay)+' · 已固定</span><button id="unpin-day">取消固定</button></div>':'')+
-  (records.length?records:[event]).map(item=>'<article class="day-detail-item" data-detail-event="'+esc(item.id)+'">'+eventDetailHTML(item)+(pinnedDay?inlineDayEditor(item):'')+'<button class="day-detail-edit" data-pin-event="'+esc(item.id)+'" aria-label="在下方编辑'+esc(item.title)+'">'+visualIcon('edit')+'</button></article>').join('');
- row.hidden=false;if(highlight)highlightDayEvent(event.id);if(!reducedMotion())row.animate?.([{opacity:0,transform:'translateY(6px)'},{opacity:1,transform:'translateY(0)'}],{duration:240,easing:'ease-out'});
+ const multiDate=records.some(e=>e.date!==records[0].date);
+ const range=eventDateLabel(records[0])+(multiDate?' – '+eventDateLabel(records.at(-1)):'');
+ row.innerHTML='<div class="pinned-heading"><strong>'+range+' · '+records.length+' 条活动</strong><button id="unpin-day">返回计划</button></div><div class="activity-overview">'+records.map(e=>activitySummary(e,multiDate)).join('')+'</div>';
+ row.hidden=false;
+ if(selectedDetailId){
+  const restore=selectedDetailId;selectedDetailId=null;
+  selectDayRecord(restore);
+ }
 }
 function inlineDayEditor(e){
  const work=state.works.find(w=>w.id===e.workId),mine=work?.reviews?.[person];
  if(work?.kind==='movie')return '';
  const eventForm=e.demandId||e.chanceId?'<button data-event="'+e.id+'" class="tiny-button">管理这条惩罚记录</button>':
- '<details class="inline-editor" open><summary>修改这次日程</summary><form data-inline-event="'+e.id+'" data-version="'+e.version+'"><div class="inline-fields"><label>日期<input name="date" type="date" value="'+e.date+'" required></label><label>参与人<select name="participants">'+[[3,'一起'],[1,'puppy'],[2,'jammy']].map(([v,l])=>'<option value="'+v+'" '+(e.participants===v?'selected':'')+'>'+l+'</option>').join('')+'</select></label><label>状态<select name="state"><option value="plan" '+(e.state==='plan'?'selected':'')+'>想做</option><option value="done" '+(e.state==='done'?'selected':'')+'>做了</option></select></label></div><label>这次的备注<textarea name="note" rows="2" maxlength="2000">'+esc(e.note)+'</textarea></label><p class="form-error" role="alert"></p><button type="submit" class="secondary">保存日程</button></form></details>';
+ '<details class="inline-editor"><summary>修改这次日程</summary><form data-inline-event="'+e.id+'" data-version="'+e.version+'"><div class="inline-fields"><label>日期<input name="date" type="date" value="'+e.date+'" required></label><label>参与人<select name="participants">'+[[3,'一起'],[1,'puppy'],[2,'jammy']].map(([v,l])=>'<option value="'+v+'" '+(e.participants===v?'selected':'')+'>'+l+'</option>').join('')+'</select></label><label>状态<select name="state"><option value="plan" '+(e.state==='plan'?'selected':'')+'>想做</option><option value="done" '+(e.state==='done'?'selected':'')+'>做了</option></select></label></div><label>这次的备注<textarea name="note" rows="2" maxlength="2000">'+esc(e.note)+'</textarea></label><p class="form-error" role="alert"></p><button type="submit" class="secondary">保存日程</button></form></details>';
  const reviewForm=work?'<details class="inline-editor"><summary>修改 '+esc(person)+' 的评分与感受</summary><form data-inline-review="'+work.id+'" data-version="'+(mine?.version||'')+'"><label>评分<input name="score" type="number" min="0" max="10" step="0.1" value="'+(mine?.score??'')+'" placeholder="0–10"></label><label>感受<textarea name="note" rows="3" maxlength="2000">'+esc(mine?.note||'')+'</textarea></label>'+inlineReviewAction(work)+'</form></details>':'';
  return eventForm+reviewForm;
 }
@@ -1254,7 +1337,24 @@ async function saveInlineDay(form){
   if(form.dataset.inlineEvent){const payload={...values,participants:Number(values.participants),version:Number(form.dataset.version)};await api('/api/events/'+form.dataset.inlineEvent,'PATCH',payload);pinnedDay=values.date;}
   else if(form.dataset.inlineWork){await api('/api/works/'+form.dataset.inlineWork,'PATCH',{title:values.title,version:Number(form.dataset.version)});}
   else{const payload=reviewPayload(state.works.find(w=>w.id===form.dataset.inlineReview),values,form.dataset.version);await api('/api/reviews/'+form.dataset.inlineReview,'PATCH',payload);}
-  await refresh(false);renderSchedule();if(form.dataset.inlineWork)showTitleSaved(form.dataset.inlineWork);
+  await refresh(false);
+  if(form.closest?.('.activity-detail')){
+   const work=state.works.find(w=>w.id===(form.dataset.inlineWork||form.dataset.inlineReview));
+   if(form.dataset.inlineWork)form.dataset.version=work.version;
+   if(form.dataset.inlineReview)form.dataset.version=work.reviews[person].version;
+   if(form.dataset.inlineEvent)renderSchedule();
+   else{
+    const events=eventsForAxisNode(pinnedDay);
+    for(const event of events.filter(e=>e.workId===work.id)){
+     const entry=$('[data-day-record="'+event.id+'"]');
+     if(!entry)continue;
+     const template=document.createElement('template');
+     template.innerHTML=activitySummary(event,events.some(e=>e.date!==event.date));
+     entry.replaceChildren(...template.content.querySelector('button').childNodes);
+    }
+   }
+  }else renderSchedule();
+  if(form.dataset.inlineWork)showTitleSaved(form.dataset.inlineWork);
  }catch(error){form.querySelector('.form-error').textContent=error.message;}finally{busy=false;if(button)button.disabled=false;}
 }
 
@@ -1281,14 +1381,14 @@ function axisMarkup(startDate,days,center=null){
  html+=[...axisGroups].map(([date,items])=>{
   const e=items[0],index=T.index(date)-start+.5,planned=items.every(item=>item.state==='plan'),simplified=visualScale<8;
   return (date===today()?'':'<span class="event-anchor" style="left:calc(80px + '+index+' * var(--time-scale));--node-color:'+colors[e.kind]+'" aria-hidden="true"></span>')+'<span class="node-connector" style="left:calc(80px + '+index+' * var(--time-scale));top:calc(var(--axis-y) - 20px * var(--visual-zoom));height:calc(20px * var(--visual-zoom))" aria-hidden="true"></span>'+
-'<button class="visual-node day-group '+(planned?'is-plan':'is-done')+(simplified?' simplified-node':'')+(pinnedDay===date?' is-pinned':'')+'" style="left:calc(62px + '+index+' * var(--time-scale));top:calc(var(--axis-y) - 34px * var(--visual-zoom) - 18px);--node-color:'+colors[e.kind]+'" data-day-group="'+date+'" data-kind="'+e.kind+'" aria-label="'+esc(items.map(item=>item.title).join('、'))+'，'+date+'，'+items.length+'条记录" aria-expanded="false" aria-pressed="'+(pinnedDay===date)+'">'+nodeTitleMarkup(items)+eventArtwork(e)+'<svg class="pin-orbit" viewBox="0 0 48 48" fill="none" aria-hidden="true"><circle cx="24" cy="24" r="21"/></svg>'+(items.length>1?'<span class="day-count">'+items.length+'</span>':'')+'</button>';
+'<button class="visual-node day-group '+(planned?'is-plan':'is-done')+(simplified?' simplified-node':'')+(pinnedDay===date?' is-pinned':'')+'" style="left:calc(62px + '+index+' * var(--time-scale));top:calc(var(--axis-y) - 34px * var(--visual-zoom) - 18px);--node-color:'+colors[e.kind]+'" data-day-group="'+date+'" data-kind="'+e.kind+'" aria-label="'+esc(items.map(item=>item.title).join('、'))+'，'+date+'，'+items.length+'条记录" aria-controls="event-detail-row" aria-pressed="'+(pinnedDay===date)+'">'+nodeTitleMarkup(items)+eventArtwork(e)+'<svg class="pin-orbit" viewBox="0 0 48 48" fill="none" aria-hidden="true"><circle cx="24" cy="24" r="21"/></svg>'+(items.length>1?'<span class="day-count">'+items.length+'</span>':'')+'</button>';
  }).join('');
  return html+'<div class="axis-notes">'+axisNotes(start,days)+'</div><span class="today-marker" style="left:calc(80px + '+(T.index(today())-start+.5)+' * var(--time-scale))" aria-hidden="true"></span>';
 }
 function nodeTitleMarkup(items){
- if(visualScale<36)return '';
- const names=[...new Set(items.map(e=>e.kind==='punishment'?'惩罚':e.title))];
- return '<span class="node-titles" aria-hidden="true">'+names.slice(0,3).map(name=>'<span>'+esc(name)+'</span>').join('')+(names.length>3?'<span class="node-title-more">＋'+(names.length-3)+'</span>':'')+'</span>';
+ if(visualScale<36||items.length>1)return '';
+ const name=items[0].kind==='punishment'?'惩罚':items[0].title;
+ return '<span class="node-titles" aria-hidden="true"><span>'+esc(name)+'</span></span>';
 }
 function rebuildAxisWindow(scroll,track,center,transition=false){
  const morph=transition?captureAxisMorph(track):null;clearAxisProximity();
@@ -1363,12 +1463,12 @@ function renderSchedule(reset=false){
   '</div></div>'+
   '<div class="visual-scroll" tabindex="0" aria-label="左右滑动时间轴"><div class="visual-track" data-start="'+start+'" data-days="'+days+'" data-density="'+(visualScale<29?'compact':'normal')+'" data-detail="'+T.density(visualScale)+'" style="--visual-zoom:'+axisVisualZoom(visualScale)+';--time-scale:'+visualScale+'px;--month-offset:'+monthOffset+'px;width:calc('+days+' * var(--time-scale) + 160px);height:calc(var(--axis-y) + '+(monthOffset+46)+'px * var(--visual-zoom) + 24px);--axis-y:calc(var(--note-room, 0px) + var(--axis-base, 188px) + var(--axis-title-room, var(--title-space, 0px)) + '+(maxLane*46)+'px * var(--visual-zoom))">'+
   axisMarkup(start,days,center)+'</div></div>'+
-  '<div id="event-hover-card" class="event-hover-card" role="tooltip" hidden></div><div class="event-detail-space"><section id="event-detail-row" class="event-detail-row" aria-label="这条日程的完整信息" hidden></section><section id="schedule-plans" aria-label="尚未完成的计划"></section></div></section>';
+  '<div class="event-detail-space"><section id="event-detail-row" class="event-detail-row" aria-label="活动概览" hidden></section><section id="schedule-plans" aria-label="尚未完成的计划"></section></div></section>';
  $('.visual-track').dataset.aggregate=visualScale<.65?'year':'normal';
  $('.visual-track').dataset.titles=visualScale>=36?'true':'false';
  $('.visual-track').dataset.textSize=visualScale>=80?'large':'normal';
  $('.visual-track').style.setProperty?.('--title-space',visualScale>=36?'100px':'0px');
- if(pinnedDay){const candidates=eventsForAxisNode(pinnedDay),pinnedEvent=candidates.find(e=>e.id===selectedDetailId)||candidates[0];if(pinnedEvent)showEventDetail(pinnedEvent);else{pinnedDay=null;selectedDetailId=null;renderSchedulePlans();}}else renderSchedulePlans();const scroller=$('.visual-scroll');if(scroller&&typeof scroller.scrollLeft==='number'){
+ if(pinnedDay)showEventDetail();else renderSchedulePlans();const scroller=$('.visual-scroll');if(scroller&&typeof scroller.scrollLeft==='number'){
   if(scroller.dataset)scroller.dataset.axisWidth=String(scroller.clientWidth);
   scroller.scrollLeft=Math.max(0,80+(center-window.start)*visualScale-scroller.clientWidth/2);
   scroller.addEventListener('touchstart',()=>{stopAxisMotion();stopZoomMotion();holdNativeAxisScroll(scroller);},{passive:true});
@@ -1378,7 +1478,7 @@ function renderSchedule(reset=false){
    if(nativeAxisScroll===scroller)holdNativeAxisScroll(scroller);
    else{recycleAxisIfNeeded();updateVisualRange();}
    refreshAxisPaint(scroller,$('.visual-track'));
-   if(!window.CinemaPixel||activeDay)hideEventHover();
+
    visualScrollLeft=scroller.scrollLeft;
   },{passive:true});
   updateVisualRange();
@@ -1396,7 +1496,12 @@ function gameMomentImages(images,event){
 }
 function showGameMomentImage(eventId,imageId,focusDirection){
  const events=visibleEvents();
- const event=events.find(item=>item.id===eventId&&item.kind==='game');
+ const event=events.find(item=>item.id===eventId);
+ if(event&&['other','book'].includes(event.kind)){
+  const photo=event.images?.find(i=>i.id===imageId);
+  if(photo)modal('<h2>'+esc(event.title)+'</h2><figure class="game-photo-frame"><img src="'+esc(photo.url)+'" alt="活动配图"></figure>');
+  return;
+ }
  const work=event&&state.works.find(item=>item.id===event.workId);
  if(!work)return;
  const photos=gameImagesForEvent(work,event,events);
@@ -1414,17 +1519,11 @@ function showGameMomentImage(eventId,imageId,focusDirection){
  if(focusDirection==='-1'||focusDirection==='1')$('[data-photo-direction="'+focusDirection+'"]')?.focus({preventScroll:true});
 }
 function gameImagesForEvent(work,event,events){
- const images=work.gameImages||[];
- const legacy=images.filter(image=>!image.eventId);
- const linked=images.filter(image=>image.eventId===event.id);
- if(!legacy.length||!event.date||event.state!=='done')return linked;
- // Older uploads were attached only to the game. Show each once on the newest
- // completed record, while leaving explicitly linked uploads on their own dates.
- const latest=events.reduce((best,item)=>{
-  if(item.workId!==work.id||item.state!=='done'||!item.date)return best;
-  return !best||item.date>best.date||item.date===best.date&&item.id<best.id?item:best;
- },null);
- return latest?.id===event.id?[...linked,...legacy]:linked;
+ const exactDay=event.date&&event.state==='done'&&!event.deleted&&
+  !events.some(item=>item.id!==event.id&&item.workId===work.id&&!item.deleted&&item.state==='done'&&item.date===event.date);
+ return (work.gameImages||[]).filter(image=>image.eventId
+  ?image.eventId===event.id
+  :exactDay&&image.uploadDate===event.date);
 }
 function renderGameMoments(){
  const works=new Map(state.works.filter(w=>w.kind==='game'&&!w.deleted).map(w=>[w.id,w]));
@@ -1669,6 +1768,8 @@ async function uploadEvidenceFiles(input,files){
   await api('/api/demands/'+encodeURIComponent(id)+'/evidence','POST',{images:pending});
   evidenceRetries.delete(input);
   await refresh(false);
+  const region=input.closest('.activity-evidence'),updated=state.demands.find(item=>item.id===id);
+  if(region&&updated)region.outerHTML=activityEvidence(updated);
   if(page==='punishment')render();
   if(modalWasOpen&&input.isConnected)openDemand(id);
   toast('证据已上传，等待对方确认');
@@ -1747,7 +1848,7 @@ function modal(content){
  const wasOpen=dialog.open;
  if(!dialog.open)modalReturnFocus=document.activeElement;
  hideEventHover();
- dialog.removeAttribute?.('aria-labelledby');
+ dialog.removeAttribute?.('aria-label');dialog.removeAttribute?.('aria-labelledby');
  dialog.innerHTML=`<div class="modal-body"><button type="button" class="close-modal" data-close-dialog aria-label="关闭窗口" title="关闭"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>${content}</div>`;
  const heading=dialog.querySelector?.('h2');
  if(heading){if(!heading.id)heading.id='dialog-title';dialog.setAttribute('aria-labelledby',heading.id);}
@@ -1759,7 +1860,7 @@ function openQuickCategory(d=today()){
  modal('<h2>做什么？</h2><p class="modal-subtitle">'+esc(d)+'</p><div class="quick-category-grid">'+
  ['movie','book','game','other','punishment'].map(k=>'<button type="button" data-quick-category="'+k+'"><span>'+eventArtwork({kind:k})+'</span>'+labels[k]+'</button>').join('')+'</div>');
 }
-function openQuick(kind=page==='daily'?'other':page==='book'||page==='game'?page:'movie',d=today(),workId=''){searchAbort?.abort();searchSequence++;candidateSource=null;selectedDouban=null;candidates=[];quickKind=kind;quickPeople=3;quickDate=d;quickState=d>today()?'plan':'done';if(kind==='punishment'){modal(`<button type="button" class="quick-back" id="quick-back">‹ 返回选择</button><h2>惩罚</h2><p class="modal-subtitle">${esc(d)}</p><div class="segmented"><button type="button" id="quick-grant">＋ 获得一次机会</button><button type="button" id="quick-demand" ${balance(person)?'':'disabled'}>提出要求（剩 ${balance(person)} 次）</button></div>`);return;}modal(`<button type="button" class="quick-back" id="quick-back">‹ 返回选择</button><h2>${kind==='game'?'记录游戏瞬间':labels[kind]}</h2><form id="quick-form"><div id="quick-content"></div><div class="form-group"><label>哪一天</label><div class="segmented">${[[-1,'昨天'],[0,'今天'],[1,'明天']].map(([n,l])=>`<button type="button" data-date-preset="${n}" class="${shift(today(),n)===d?'active':''}">${l}</button>`).join('')}${calendarButton(d)}</div><input name="date" id="quick-date" aria-label="记录日期" type="date" value="${d}" hidden required></div><div id="quick-state-options" class="form-group"><label>计划 / 已做</label><div class="segmented"><button type="button" data-event-state="plan" class="${quickState==='plan'?'active':''}">○ 想做</button><button type="button" data-event-state="done" class="${quickState==='done'?'active':''}">✓ 做了</button></div></div>${kind==='game'?'<div class="form-group"><label for="moment-note">留下一段话</label><textarea id="moment-note" name="note" rows="3" maxlength="2000" placeholder="这一局，有什么值得记住？"></textarea></div>':`<details id="quick-note"><summary>备注</summary><textarea name="note" rows="2" maxlength="2000" placeholder="一句话备注" style="width:100%;margin-top:10px"></textarea></details>`}${kind==='game'?gameImageInput():''}<p class="form-error" role="alert"></p><div class="form-footer"><button type="submit" class="dark-button">保存</button></div></form>`);quickContent(workId);if(kind==='movie'){updateQuickEpisode();if(workId)fitMovieTitle($('#new-work-title'),true);}}
+function openQuick(kind=page==='daily'?'other':page==='book'||page==='game'?page:'movie',d=today(),workId=''){searchAbort?.abort();searchSequence++;candidateSource=null;selectedDouban=null;candidates=[];quickKind=kind;quickPeople=3;quickDate=d;quickState=d>today()?'plan':'done';if(kind==='punishment'){modal(`<button type="button" class="quick-back" id="quick-back">‹ 返回选择</button><h2>惩罚</h2><p class="modal-subtitle">${esc(d)}</p><div class="segmented"><button type="button" id="quick-grant">＋ 获得一次机会</button><button type="button" id="quick-demand" ${balance(person)?'':'disabled'}>提出要求（剩 ${balance(person)} 次）</button></div>`);return;}modal(`<button type="button" class="quick-back" id="quick-back">‹ 返回选择</button><h2>${kind==='game'?'记录游戏瞬间':labels[kind]}</h2><form id="quick-form"><div id="quick-content"></div><div class="form-group"><label>哪一天</label><div class="segmented">${[[-1,'昨天'],[0,'今天'],[1,'明天']].map(([n,l])=>`<button type="button" data-date-preset="${n}" class="${shift(today(),n)===d?'active':''}">${l}</button>`).join('')}${calendarButton(d)}</div><input name="date" id="quick-date" aria-label="记录日期" type="date" value="${d}" hidden required></div><div id="quick-state-options" class="form-group"><label>计划 / 已做</label><div class="segmented"><button type="button" data-event-state="plan" class="${quickState==='plan'?'active':''}">○ 想做</button><button type="button" data-event-state="done" class="${quickState==='done'?'active':''}">✓ 做了</button></div></div>${kind==='game'?'<div class="form-group"><label for="moment-note">留下一段话</label><textarea id="moment-note" name="note" rows="3" maxlength="2000" placeholder="这一局，有什么值得记住？"></textarea></div>':`<details id="quick-note"><summary>备注</summary><textarea name="note" rows="2" maxlength="2000" placeholder="一句话备注" style="width:100%;margin-top:10px"></textarea></details>`}${quickAttachment(kind)}<p class="form-error" role="alert"></p><div class="form-footer"><button type="submit" class="dark-button">保存</button></div></form>`);quickContent(workId);if(kind==='movie'){updateQuickEpisode();if(workId)fitMovieTitle($('#new-work-title'),true);}}
 function quickContent(workId=''){candidateSource=null;selectedDouban=null;const kind=quickKind;if(kind==='punishment'){$('#quick-content').innerHTML=`<div class="form-group"><label>记录机会或要求</label><div class="segmented"><button type="button" id="quick-grant">＋ 获得一次机会</button><button type="button" id="quick-demand" ${balance(person)?'':'disabled'}>提出要求（剩 ${balance(person)} 次）</button></div></div>`;$('#quick-form [type=submit]').hidden=true;$('#quick-state-options').hidden=true;return;}$('#quick-form [type=submit]').hidden=false;$('#quick-state-options').hidden=false;
  const options=state.works.filter(w=>w.kind===kind&&!w.deleted);if(kind==='game'){const recent=id=>visibleEvents().filter(e=>e.workId===id).map(e=>e.date).sort().at(-1)||'';options.sort((a,b)=>recent(b.id).localeCompare(recent(a.id)));}
  const movie=kind==='movie'?options.find(w=>w.id===workId):null;
@@ -1804,38 +1905,49 @@ async function searchSource(){
  list.innerHTML=candidates.map((c,i)=>`<button type="button" class="candidate" data-source-candidate="${i}"><strong>${esc(c.title)} · ${esc(c.year||'年份待补充')}</strong><small>${c.source==='douban'?'豆瓣':'其他资料'} · ${esc(c.en||c.director||'')}</small></button>`).join('');
 }
 function chooseSource(index){const c=candidates[index];if(!c)return;const form=$('#quick-form'),n=normalizeFilmMetadata(c);const currentYear=form.elements.year.value;if(currentYear&&n.year&&Number(currentYear)!==n.year){$('#lookup-status').textContent='年份不一致，请先核对版本。';return;}if(form.querySelector('#quick-episode'))form.elements.workId.value='';candidateSource={...c};selectedDouban=c.source==='douban'?{...c}:null;for(const key of ['en','year','director','genre','language','country'])if(!form.elements[key].value&&n[key]!=null)form.elements[key].value=n[key];if(n.type&&form.elements.type&&form.elements.type.value==='电影'){form.elements.type.value=n.type;updateQuickEpisode();}$('#source-candidates').innerHTML='';$('#lookup-status').textContent=c.source==='douban'?'已关联豆瓣版本并补全资料。':'已补全资料。';}
-async function saveQuick(form){const values=Object.fromEntries(new FormData(form)),payload={kind:quickKind,date:values.date,participants:3,state:quickState,note:values.note||''};if(values.episode)payload.episode=Number(values.episode);if(values.workId)payload.workId=values.workId;else if(quickKind==='other')payload.title=values.title;else{payload.workTitle=values.workTitle;for(const key of ['en','year','director','genre','language','country','type'])payload[key]=values[key];if(selectedDouban)payload.douban={id:selectedDouban.id,rating:selectedDouban.rating??null,checkedAt:selectedDouban.checkedAt||'',ratingNote:selectedDouban.notice||'豆瓣资料快照，非实时'};if(candidateSource?.nameSourceUrl)payload.nameSourceUrl=candidateSource.nameSourceUrl;}const images=form.querySelector('#quick-game-images');
- if(images&&(images.files.length||quickImageJobs.has(form)))return saveQuickGameWithImages(form,payload,images);
+async function saveQuick(form){const values=Object.fromEntries(new FormData(form)),payload={kind:quickKind,date:values.date,participants:3,state:quickState,note:values.note||''};if(values.episode)payload.episode=Number(values.episode);if(values.workId)payload.workId=values.workId;else if(quickKind==='other')payload.title=values.title;else{payload.workTitle=values.workTitle;for(const key of ['en','year','director','genre','language','country','type'])payload[key]=values[key];if(selectedDouban)payload.douban={id:selectedDouban.id,rating:selectedDouban.rating??null,checkedAt:selectedDouban.checkedAt||'',ratingNote:selectedDouban.notice||'豆瓣资料快照，非实时'};if(candidateSource?.nameSourceUrl)payload.nameSourceUrl=candidateSource.nameSourceUrl;}const images=form.querySelector('#quick-game-images,#quick-poster');
+ if(images&&(images.files.length||quickImageJobs.has(form)))return saveQuickWithImages(form,payload,images);
  await mutate('/api/events','POST',payload);
 }
-async function saveQuickGameWithImages(form,payload,input){
+async function saveQuickWithImages(form,payload,input,composer=false){
  if(busy)return;
- const status=input.closest('.game-image-upload').querySelector('[role=status]'),error=form.querySelector('.form-error'),submit=form.querySelector('[type=submit]');
- const owner=person;
+ const status=input.closest('.game-image-upload').querySelector('[role=status]'),error=form.querySelector('.form-error'),submit=form.querySelector('[type=submit],[data-composer="date-save"]')||{};
+ const owner=person,poster=payload.kind==='movie';
+ input.disabled=true;
  let job=quickImageJobs.get(form);
  busy=true;submit.disabled=true;error.textContent='';
  try{
   if(!job){
    const existing=state.works.find(w=>w.id===payload.workId)?.gameImages?.length||0;
    status.textContent='正在处理图片…';
-   const pending=await prepareGameImages([...input.files],30-existing);
+   const pending=poster?await imageToJpeg(input.files[0]):await prepareGameImages([...input.files],30-existing);
    if(!form.isConnected||person!==owner)return;
    const event=await api('/api/events','POST',payload);
-   job={workId:event.workId,eventId:event.id,pending};
+   job={workId:event.workId,eventId:event.id,event,pending,owner};
    quickImageJobs.set(form,job);
   }
-  await saveGameImages(job.workId,job.pending,owner,text=>status.textContent=text,job.eventId);
+  if(owner!==job.owner)throw Error('请切换回原账号。');
+  if(poster){
+   status.textContent='正在上传海报…';
+   if(job.version==null){
+    await refresh(false);
+    job.version=state.works.find(w=>w.id===job.workId)?.version;
+   }
+   if(person!==owner)throw Error('账号已切换。');
+   await api('/api/posters/local/'+encodeURIComponent(job.workId),'POST',{version:job.version,jpeg:job.pending});
+  }else await saveGameImages(job.workId,job.pending,owner,text=>status.textContent=text,job.eventId);
+  if(composer){quickImageJobs.delete(form);await refresh(false).catch(()=>toast('图片已保存，请刷新查看。'));return job.event;}
   quickImageJobs.delete(form);
   if(form.isConnected)$('#modal').close();
-  await refresh(false);render();toast('日程和图片已保存');
+  await refresh(false).then(()=>render()).catch(()=>toast('图片已保存，请刷新查看。'));
  }catch(failure){
   error.textContent=(job?'日程已保存。':'')+imageUploadError(failure);
   status.textContent='';
   if(job){
    input.disabled=true;submit.textContent='重试上传图片';
-   await refresh(false);render();
-  }
- }finally{submit.disabled=false;busy=false;}
+   if(!composer)await refresh(false).catch(()=>{});
+  }else previewAttachments(input);
+ }finally{input.disabled=quickImageJobs.has(form);submit.disabled=false;busy=false;}
 }
 function openEvent(id){const e=state.events.find(e=>e.id===id);if(!e)return;if(e.demandId)return openDemand(e.demandId);if(e.chanceId){const c=state.chances.find(c=>c.id===e.chanceId);return modal(`<h2>${esc(e.title)}</h2><p class="modal-subtitle">${e.date} · 机会不会过期或取消</p><p class="muted">${c?.reason?esc(c.reason)+' · ':''}已使用 ${c?.spent||0} 次</p><button class="secondary" data-page="punishment">查看机会账本</button>`);}modal(`<h2>${esc(e.title)}</h2><p class="modal-subtitle">${icons[e.kind]} ${labels[e.kind]} · ${peopleText(e.participants)} · ${e.state==='plan'?'想做':'做过的记录'}</p><form id="event-form" data-id="${id}">${e.kind==='movie'&&(e.episode||isSeries(state.works.find(w=>w.id===e.workId)?.type))?episodeField(e.episode??''):''}<div class="form-group"><label>日期</label><input name="date" type="date" required value="${e.date}"></div><div class="form-group"><label>状态</label><select name="state"><option value="plan" ${e.state==='plan'?'selected':''}>○ 想做</option><option value="done" ${e.state==='done'?'selected':''}>✓ 做了</option></select></div><div class="form-group"><label>备注（可选）</label><textarea name="note" rows="2" maxlength="2000">${esc(e.note)}</textarea></div><p class="form-error" role="alert"></p><div class="form-footer"><button type="button" class="danger tiny-button" data-delete-event="${id}">移到回收站</button><button class="dark-button" type="submit">保存修改</button></div></form>${e.kind==='game'&&e.workId?gameImageInput(e.workId,e.id):''}${e.workId?`<button class="tiny-button" data-work="${e.workId}">查看作品与评分 ↗</button>`:''}`);}
 function reviewVisibility(work,mine,other){
@@ -1920,7 +2032,7 @@ document.addEventListener('click',event=>{const b=event.target.closest('button')
  if(b.hasAttribute('data-clear-rating')){clearMovieRating(b.closest('.movie-rating'));return;}
  if(b.id==='unpin-day'){hideEventHover(true);document.querySelectorAll('[data-day-group]').forEach(el=>el.classList.remove('is-pinned'));return;}
  if(b.dataset.dayGroup)return toggleDayPin(b.dataset.dayGroup,b);
- if(b.dataset.visualEvent||b.dataset.pinEvent){const e=visibleEvents().find(e=>e.id===(b.dataset.visualEvent||b.dataset.pinEvent));if(e){const group=pinnedDay||activeDay;pinDay(group&&eventsForAxisNode(group).some(item=>item.id===e.id)?group:e.date,b,e.id);highlightDayEvent(e.id);}return;}
+ if(b.dataset.dayRecord)return selectDayRecord(b.dataset.dayRecord);
 
  if(b.hasAttribute('data-retry-game-images'))return uploadGameFiles(b.closest('.game-image-upload').querySelector('input'));
  if(b.dataset.gameMomentImage)return showGameMomentImage(b.dataset.gameMomentEvent,b.dataset.gameMomentImage,b.dataset.photoDirection);
@@ -1950,6 +2062,7 @@ document.addEventListener('click',event=>{const b=event.target.closest('button')
   return;
  }
  if(b.hasAttribute('data-close-dialog'))return $('#modal').close();
+ if(b.hasAttribute('data-paste-files'))return pasteFiles(b);
  if(b.id==='pick-avatar')return $('#avatar-file').click();
  if(b.id==='day-note-open'||b.dataset.noteDates)return openNotes(b.dataset.noteDates);
  if(b.id==='remove-day-note')return saveDayNote($('#note-form'),true);
@@ -2088,10 +2201,8 @@ document.addEventListener('change',event=>{const e=event.target;runAction(async(
  if(e.id==='avatar-file')return uploadAvatar(e);
  if(e.id==='poster-file')return uploadLocalPoster(e);
  if(e.dataset.evidenceUpload&&e.files.length)return uploadEvidenceFiles(e,[...e.files]);
- if(e.dataset.gameUpload&&e.files.length)return uploadGameFiles(e,[...e.files]);
- if(e.id==='quick-game-images'){
-  e.closest('.game-image-upload').querySelector('[role=status]').textContent=e.files.length?`已选 ${e.files.length} 张`:'';return;
- }
+ if((e.dataset.gameUpload||e.dataset.eventUpload)&&e.files.length)return uploadGameFiles(e,[...e.files]);
+ if(e.id==='quick-game-images'||e.id==='quick-poster')return previewAttachments(e);
  if(e.id==='visual-date')return centerAxisDate(e.value||today());
  if(e.name==='type'&&e.form?.querySelector('#quick-episode')){
   e.form.elements.workId.value='';
@@ -2239,27 +2350,12 @@ document.addEventListener('touchmove',event=>{if(planDrag?.fx&&planDrag.moved)ev
 document.addEventListener('contextmenu',event=>{if(planDrag?.fx&&event.target.closest('.schedule-plan'))event.preventDefault();});
 document.addEventListener('pointerup',event=>{if(endPlanDrag(event))return;endAxisPan(event);if(!motionFrame)setAxisFlight(0);if(event.target.matches('[data-rating-range]'))updateMovieRating(event.target);});document.addEventListener('pointercancel',event=>{endPlanDrag(event);endAxisPan(event);setAxisFlight(0);clearAxisProximity();});
 document.addEventListener('click',event=>{if(Date.now()<planDropClickUntil||Date.now()<suppressAxisClickUntil&&event.target.closest('.visual-scroll')){event.preventDefault();event.stopImmediatePropagation();}},{capture:true});
-function hoverDayTarget(target){
- const item=target.closest('[data-visual-event]'),group=target.closest('[data-day-group]');
- if(item)return showEventHover(item.dataset.visualEvent,item);
- if(group)return showDayHover(group.dataset.dayGroup,group);
- if(target.closest('.event-hover-card,.event-detail-row'))clearTimeout(hoverHideTimer);
-}
-const dayHoverSelector='[data-day-group],[data-visual-event],.event-hover-card,.event-detail-row';
-document.addEventListener('pointerover',event=>{if(event.pointerType!=='touch')hoverDayTarget(event.target);});
-document.addEventListener('pointerout',event=>{if(event.pointerType!=='touch'&&event.target.closest(dayHoverSelector)&&!event.relatedTarget?.closest(dayHoverSelector))hoverHideTimer=setTimeout(hideEventHover,240);});
-document.addEventListener('focusin',event=>{
- hoverDayTarget(event.target);
- if(!pinnedDay&&event.target.closest('.movie-review-form')){
-  const article=event.target.closest('[data-detail-event]'),e=visibleEvents().find(item=>item.id===article?.dataset.detailEvent);if(!e)return;
-  pinnedDay=e.date;activeDay=e.date;clearTimeout(hoverHideTimer);
-  const row=$('#event-detail-row');row.insertAdjacentHTML('afterbegin','<div class="pinned-heading"><span>'+esc(pinnedDay)+' · 已固定</span><button id="unpin-day">取消固定</button></div>');
-  document.querySelectorAll('[data-day-group]').forEach(el=>{el.classList.toggle('is-pinned',el.dataset.dayGroup===pinnedDay);el.setAttribute('aria-pressed',String(el.dataset.dayGroup===pinnedDay));});
- }
-});
-document.addEventListener('focusout',event=>{if(event.target.closest(dayHoverSelector)&&!event.relatedTarget?.closest(dayHoverSelector))hoverHideTimer=setTimeout(hideEventHover,240);});
 document.addEventListener('input',event=>{const form=event.target.closest?.('.movie-title-form');if(form){form.classList.remove('is-title-saved');form.querySelector('[type=submit]')?.setAttribute('aria-label','保存电影名');}});
-document.addEventListener('keydown',event=>{if(event.key==='Escape'&&!$('#modal').open){cancelPlanDrag(true);hideEventHover(true);}});
+document.addEventListener('keydown',event=>{if(event.key==='Escape'&&!$('#modal').open){cancelPlanDrag(true);
+ if(selectedDetailId){
+  const id=selectedDetailId;selectDayRecord(id);
+  $('[data-day-record="'+id+'"]')?.focus?.({preventScroll:true});
+ }else hideEventHover(true);}});
 document.addEventListener('lostpointercapture',event=>{if(planDrag?.id===event.pointerId)cancelPlanDrag(false,'lostpointercapture');if(axisPan?.id===event.pointerId&&axisPan.scroll===event.target)cancelAxisPan();});
 window.addEventListener('blur',()=>{cancelAxisPan();cancelPlanDrag(false,'窗口失焦');});
 window.addEventListener('pagehide',()=>{cancelAxisPan();cancelPlanDrag();});

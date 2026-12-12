@@ -58,6 +58,12 @@ function createApplication({repository,seed,env=process.env,metadata={}}){
    if(upload&&method==='POST')return json(service.uploadPoster(decodeURIComponent(upload[1]),b,person),201);
    const image=u.pathname.match(/^\/api\/posters\/local\/([^/]+)\/(puppy|jammy)\/([a-f0-9-]+)$/);
    if(image&&method==='GET')return new Response(service.readPoster(decodeURIComponent(image[1]),image[2],image[3]),{headers:{'Content-Type':'image/jpeg','Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}});
+   const eventImages=u.pathname.match(/^\/api\/events\/([^/]+)\/images(?:\/([a-f0-9-]+))?$/);
+   if(eventImages){
+    const id=decodeURIComponent(eventImages[1]),imageId=eventImages[2];
+    if(method==='POST'&&!imageId)return json(service.uploadEventImage(id,b,person),201);
+    if(method==='GET'&&imageId)return new Response(service.readEventImage(id,imageId),{headers:{'Content-Type':'image/jpeg','Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}});
+   }
    const gameImages=u.pathname.match(/^\/api\/games\/([^/]+)\/images(?:\/([a-f0-9-]+))?$/);
    if(gameImages){
     const id=decodeURIComponent(gameImages[1]),imageId=gameImages[2];
