@@ -42,6 +42,12 @@ function createApplication({repository,seed,env=process.env,metadata={}}){
    }
    if(u.pathname==='/api/logout'&&method==='POST'){const token=(req.headers.get('cookie')||'').match(/cinema_session=([a-f0-9]{64})/)?.[1];if(token)repository.remove('sessions',digest(token));return json({ok:true},200,{'Set-Cookie':'cinema_session=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0'+(cookieSecure(origin)?'; Secure':'')});}
    if(!person)return json({error:'请先登录。'},401);
+   if(method==='PATCH'&&['/api/avatar','/api/day-note'].includes(u.pathname)){
+    if(b.person!==person)return json({error:'当前账号已切换。'},403);
+    return json(u.pathname==='/api/avatar'?service.setAvatar(b,person):service.saveDayNote(b,person));
+   }
+   const avatar=u.pathname.match(/^\/api\/avatar\/(puppy|jammy)$/);
+   if(avatar&&method==='GET')return new Response(service.readAvatar(avatar[1]),{headers:{'Content-Type':'image/jpeg','Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}});
    if(u.pathname==='/api/preferences/appearance'&&method==='PATCH'){
     if(b.person!==person)return json({error:'当前账号已切换。'},403);
     if(!appearances.includes(b.appearance))return json({error:'外观选项无效。'},400);

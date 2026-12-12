@@ -472,6 +472,6 @@ dialog{border:1px solid #e4e4df;border-radius:10px;padding:0;max-width:650px;wid
 .account-dropdown{position:absolute;top:calc(100% + 5px);right:0;width:min(216px,calc(100vw - 32px));padding:5px;background:var(--cabin-screen,var(--bg,#fff));color:var(--ink);border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 25px #0002}
 .account-dropdown>button{display:block;width:100%;text-align:left;padding:8px 10px;min-height:36px;color:inherit}
 .account-dropdown>.account-logout{display:flex;align-items:center;gap:7px;width:100%;margin-top:4px;border-top:1px solid var(--line);border-radius:0 0 6px 6px}.account-logout svg{width:17px;height:17px;flex:none}
-.account-dropdown>button:hover,#account-appearance .appearance-toggle:hover{background:color-mix(in srgb,currentColor 8%,transparent)}
+.account-dropdown>button:hover{background:color-mix(in srgb,currentColor 8%,transparent)}
 .metadata-grid select{width:100%;font-size:12px;padding:7px}
 .composer-film-format{display:flex;align-items:center;gap:8px;margin-block:6px 10px}

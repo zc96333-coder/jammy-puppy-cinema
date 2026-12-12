@@ -1,13 +1,8 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
 const read=file=>fs.readFileSync(__dirname+'/'+file,'utf8');
-test('console assets are opt-in and never write business data',()=>{
- const html=read('pixel-schedule.html'),original=read('index.html'),js=read('pixel-console.js');
- assert.match(html,/href="pixel-console.css"/);assert.match(html,/src="pixel-console.js"/);assert.doesNotMatch(original,/pixel-console/);
- assert.doesNotMatch(js,/fetch\(|\/api\/|FormData|localStorage|addEventListener\(['"](?:submit|input|click)/);
- assert.match(js,/textContent\.includes\('已保存'\)/);assert.match(js,/pagehide/);
- const css=read('pixel-console.css');assert.match(css,/--cabin-screen:#201b17/);assert.match(css,/repeating-linear-gradient/);assert.match(css,/prefers-reduced-motion/);
- assert.doesNotMatch(css,/\.review-flip-inner\s*\{|\.visual-track\s*\{|\.visual-node\s*\{|\.visual-scroll\s*\{|\.review-poster\s*\{/);
- assert.match(css,/\.event-detail-space/);assert.match(css,/pointer-events:none/);
+test('the standalone gesture module is not loaded by the application',()=>{
+ assert.doesNotMatch(read('index.html'),/pixel-console/);
+ assert.doesNotMatch(read('pixel-console.js'),/fetch\(|XMLHttpRequest/);
 });
 test('category-to-form never requests a second console surface expansion',()=>{
  const ctx=vm.createContext({window:{}});vm.runInContext(read('pixel-console.js'),ctx);
@@ -87,31 +82,6 @@ test('selected category collapses other choices and returning reveals them again
  f.api.setChannel('game');assert.equal(ui.ports.find(p=>p.dataset.value==='game').hidden,false);assert.equal(ui.ports.find(p=>p.dataset.value==='movie').hidden,true);
  f.api.setChannel(null);assert.ok(ui.ports.every(p=>p.hidden===false));
  f.api.setChannel('movie');assert.equal(ui.ports.find(p=>p.dataset.value==='game').hidden,true);assert.equal(ui.ports.find(p=>p.dataset.value==='movie').hidden,false);
-});
-
-test('cabin is one recessed screen, with no sidebar, fragmented mask or future-step dashboard',()=>{
- const css=read('pixel-console.css'),js=read('pixel-console.js');
- assert.match(css,/grid-template-columns:minmax\(0,1fr\)/);assert.match(css,/grid-template-columns:repeat\(5,minmax\(0,1fr\)\)/);
- assert.match(css,/\[data-phase='0'\] .console-workspace\{display:none\}/);assert.match(css,/max-width:480px/);assert.match(css,/focus-visible/);
- assert.doesNotMatch(js,/maskImage|pixelFrames|Math\.random|console-screen-ink/);assert.doesNotMatch(css,/grid-template-columns:150px|backdrop-filter/);
-});
-
-test('retro display removes terminal numbering and wires, keeping pixel art and readable focus',()=>{
- const ctx=vm.createContext({window:{}});vm.runInContext(read('pixel-console.js'),ctx);const html=ctx.window.CinemaConsole.channelsHTML(null,{},()=>'<svg/>'),css=read('pixel-console.css');
- assert.doesNotMatch(html,/>01<|>02<|>03</);assert.match(css,/\.console-channel-link,\.console-step-link\{display:none\}/);
- assert.match(css,/border-radius:24px/);assert.match(css,/shape-rendering:crispEdges/);assert.match(css,/drop-shadow/);assert.match(css,/focus-visible/);
-});
-
-test('creation, plans and pinned detail share the same static retro glass without affecting the timeline',()=>{
- const css=read('pixel-console.css');assert.match(css,/--retro-glass:repeating-linear-gradient/);assert.match(css,/--retro-well:inset/);
- for(const selector of ['.composer-panel[data-console]','.schedule-plan-list','.day-detail-item']){const rule=css.split(selector+'{')[1]?.split('}')[0];assert.match(rule,/background:var\(--retro-glass\)/);assert.match(rule,/box-shadow:var\(--retro-well\)/);}
- assert.doesNotMatch(css,/@keyframes|animation:|filter:blur|\.visual-track\s*\{/);
-});
-
-test('screen lettering stays crisp with readable Chinese fallbacks and matching editable-title metrics',()=>{
- const css=read('pixel-console.css');assert.match(css,/--screen-face:Consolas,"Microsoft YaHei UI"/);assert.match(css,/--screen-reading:/);assert.match(css,/font-variant-numeric:tabular-nums/);
- assert.match(css,/\.movie-title-measure,input\[name=title\]\)\{font-family:inherit;letter-spacing:inherit\}/);
- assert.match(css,/line-height:1.75;text-shadow:none/);assert.doesNotMatch(css,/@import|font-smooth|filter:blur|image-rendering:pixelated/);
 });
 
 test('local data refresh is short and cleans itself without changing the housing or rasterizing text',async()=>{

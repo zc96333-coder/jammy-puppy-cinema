@@ -32,12 +32,12 @@ const LifeComposer=(()=>{
   let content=pane('category',terminal()?'':categoryHTML());
   if(kind){
    if(['book','game'].includes(kind))content+=pane('work','<h3>选一个'+labels[kind]+'</h3><div class="composer-choices">'+options.map(w=>button('work',esc(w.title),w.id)).join('')+button('new','＋ 新'+labels[kind])+'</div>'+button('back','‹ 返回','category'));
-   content+=pane('name','<h3>'+ (kind==='movie'?'影视作品叫什么？':kind==='other'?'做什么？':kind==='punishment'?'希望做什么？':'叫什么？')+'</h3><div class="form-group"><input '+(kind==='other'||kind==='punishment'?'id="event-title" name="title"':'id="new-work-title" name="workTitle"')+' maxlength="160" aria-label="名称" value="'+esc(v.title||v.workTitle||'')+'"></div>'+button('name-next','下一步')+button('back','‹ 返回',['movie','other','punishment'].includes(kind)?'category':'work'));
-   if(kind==='movie')content+=pane('search','<h3>选对版本</h3><label class="composer-film-format">影视形式 <select name="type">'+filmFormatOptions(v.type?normalizeFilmFormat(v.type):'电影')+'</select></label><p class="form-status" id="lookup-status"></p><div id="source-candidates" class="candidate-list">'+candidates.map((c,i)=>'<button type="button" class="candidate" data-source-candidate="'+i+'"><strong>'+esc(c.title)+' · '+esc(c.year||'年份待补充')+'</strong><small>'+esc(c.en||'')+'　'+esc(c.director||'导演暂未获取')+'</small></button>').join('')+'</div><div class="composer-choices"><button type="button" data-source-search="douban">重新查找</button><button type="button" data-source-search="wiki">其他资料源</button>'+button('manual','手动添加')+'</div>'+button('back','‹ 返回','name'));
+   content+=pane('name','<h3>'+ (kind==='movie'?'影视作品叫什么？':kind==='other'?'做什么？':kind==='punishment'?'希望做什么？':'叫什么？')+'</h3>'+'<div class="form-group"><input '+(kind==='other'||kind==='punishment'?'id="event-title" name="title"':'id="new-work-title" name="workTitle" autocomplete="off"')+' maxlength="160" aria-label="名称" value="'+esc(v.title||v.workTitle||'')+'">'+(kind==='movie'?'<div class="movie-suggestions composer-choices" hidden></div>':'')+'</div>'+button('name-next','下一步')+button('back','‹ 返回',['movie','other','punishment'].includes(kind)?'category':'work'));
+   if(kind==='movie')content+=pane('search','<h3>选对版本</h3>'+filmFormatChoices(v.type?normalizeFilmFormat(v.type):'电影')+'<p class="form-status" id="lookup-status"></p><div id="source-candidates" class="candidate-list">'+candidates.map((c,i)=>'<button type="button" class="candidate" data-source-candidate="'+i+'"><strong>'+esc(c.title)+' · '+esc(c.year||'年份待补充')+'</strong><small>'+esc(c.en||'')+'　'+esc(c.director||'导演暂未获取')+'</small></button>').join('')+'</div><div class="composer-choices"><button type="button" data-source-search="all">重新查找并补全资料</button>'+button('manual','手动添加')+'</div>'+button('back','‹ 返回','name'));
    const metadata=[['en','原名'],['year','年份'],['director',kind==='book'?'作者':kind==='game'?'开发者':'导演'],['genre','类型'],['language','语言'],['country','地区']];
    content+=pane('metadata','<h3>补哪一项？</h3><div class="composer-choices">'+metadata.map(([key,label])=>button('field',label,key)).join('')+'</div>'+button('back','‹ 返回','confirm'));
    content+=pane('field','<h3 id="composer-field-label">年份</h3>'+metadata.map(([key,label])=>'<label class="composer-meta-field" data-meta-field="'+key+'" hidden><span>'+label+'</span><input name="'+key+'" value="'+esc(v[key]||'')+'" '+(key==='year'?'type="number" min="1000" max="2100"':'maxlength="200"')+'></label>').join('')+button('field-next','继续')+button('back','‹ 返回','metadata'));
-   content+=pane('date','<h3>哪一天？</h3>'+(terminal()?'<p class="form-status">选好即保存</p>':'')+'<div class="composer-choices">'+button('date-intent','未来','future')+button('date-intent','暂不确定','unsure')+[[-1,'昨天'],[0,'今天'],[1,'明天']].map(([n,label])=>button('date-preset',label,String(n))).join('')+'</div><input id="quick-date" name="date" aria-label="日期" type="date" value="'+esc(v.date)+'">'+(terminal()?button('date-save','保存')+'<p class="form-error" role="alert"></p>':button('back','确定','confirm')));
+   content+=pane('date','<h3>哪一天？</h3>'+(terminal()?'<p class="form-status">选好即保存</p>':'')+'<div class="composer-choices">'+button('date-intent','未来','future')+button('date-intent','暂不确定','unsure')+[[-1,'昨天'],[0,'今天'],[1,'明天']].map(([n,label])=>button('date-preset',label,String(n))).join('')+calendarButton(v.date)+'</div><input id="quick-date" name="date" aria-label="日期" type="date" hidden value="'+esc(v.date)+'">'+(terminal()?button('date-save','保存')+'<p class="form-error" role="alert"></p>':button('back','确定','confirm')));
    content+=pane('state','<h3>计划还是做过？</h3><div class="composer-choices">'+button('state','想做','plan')+button('state','做了','done')+'</div>'+button('back','‹ 返回','confirm'));
    content+=pane('punishment-action','<h3>惩罚</h3><div class="composer-choices">'+button('grant','获得一次机会')+'<button type="button" data-composer="demand" '+(balance(person)?'':'disabled')+'>提出要求 · 剩 '+balance(person)+' 次</button></div>'+button('back','‹ 返回','category'));
    content+=pane('owner','<h3>谁获得？</h3><div class="composer-choices">'+button('owner','puppy','puppy')+button('owner','jammy','jammy')+'</div><input name="owner" type="hidden" value="'+esc(v.owner||person)+'">'+button('back','‹ 返回','confirm'));
@@ -58,6 +58,16 @@ const LifeComposer=(()=>{
   if(step==='category')resetDeck();
   capture();draft.step=step;
   document.querySelectorAll('[data-composer-step]').forEach(el=>el.hidden=el.dataset.composerStep!==step);
+  if(draft.kind==='movie'&&step===(terminal()?'date':'confirm')){
+   const v=draft.values,work=state.works.find(w=>w.id===v.workId);
+   const target=document.querySelector('[data-composer-step="'+step+'"]');
+   if(target?.querySelector){
+    target.querySelector('.episode-field')?.remove();
+    if(isSeries(work?.type||v.type)){
+     target.querySelector('h3')?.insertAdjacentHTML('afterend',episodeField(v.episode??nextEpisode(work?.id)));
+    }else delete v.episode;
+   }
+  }
   if(step==='confirm'){
    const v=draft.values,w=state.works.find(w=>w.id===v.workId),title=w?.title||v.workTitle||v.title||'';
    let summary='<strong class="composer-title">'+esc(draft.kind==='punishment'?(draft.action==='grant'?'获得机会':title):title)+'</strong><div class="composer-defaults">' +button('back',esc(timingLabel()),'date');
@@ -144,12 +154,23 @@ const LifeComposer=(()=>{
   if(action==='kind')return pickCard(b,value);
   if(action==='date-save'&&terminal())return finishDate(true);
   if(action==='back'){if(value==='confirm'&&['date','count'].includes(draft.step)){const input=document.querySelector('[data-composer-step="'+draft.step+'"] input');if(input&&!input.reportValidity())return;if(draft.step==='date'){if(input?.value)draft.values.dateIntent='dated';draft.timingChosen=true;}}return setStep(value);}
-  if(action==='work'){capture();draft.values.workId=value;document.querySelector('#work-select').value=value;return setStep(terminal()?'date':'confirm');}
+  if(action==='work'){
+   if(draft.kind==='movie')document.querySelector('#new-work-title').value=state.works.find(w=>w.id===value)?.title||'';
+   capture();
+   if(draft.values.workId!==value){delete draft.values.episode;document.querySelector('.composer-panel .episode-field')?.remove?.();}
+   draft.values.workId=value;document.querySelector('#work-select').value=value;return setStep(terminal()?'date':'confirm');}
   if(action==='new'){document.querySelector('#work-select').value='';draft.values.workId='';return setStep('name');}
   if(action==='name-next'){
    const input=document.querySelector(draft.kind==='other'||draft.kind==='punishment'?'#event-title':'#new-work-title');
    if(!input.value.trim()){input.setCustomValidity('请填一个名称');input.reportValidity();input.setCustomValidity('');return;}
-   capture();if(draft.kind==='movie'){setStep('search');return searchSource('douban');}return setStep(terminal()?'date':'confirm');
+   capture();if(draft.kind==='movie'){
+    const matches=state.works.filter(w=>w.kind==='movie'&&!w.deleted&&w.title===input.value.trim());
+    if(matches.length===1)return click({dataset:{composer:'work',value:matches[0].id}},true);
+    document.querySelector('#work-select').value='';
+    draft.values.workId='';
+    delete draft.values.episode;
+    document.querySelector('.composer-panel .episode-field')?.remove?.();
+    setStep('search');return searchSource();}return setStep(terminal()?'date':'confirm');
   }
   if(action==='manual'){selectedDouban=null;candidateSource=null;draft.link=null;draft.source=null;return field('year');}
   if(action==='field')return field(value);
@@ -172,11 +193,14 @@ const LifeComposer=(()=>{
  function payload(){
   const v=draft.values;if(draft.kind==='punishment')return draft.action==='grant'?{owner:v.owner,count:Number(v.count),date:v.date}:{title:v.title,date:v.date,dateIntent:v.date?'dated':v.dateIntent||'unsure',requestId:draft.requestId};
   const data={kind:draft.kind,date:v.date,dateIntent:v.date?'dated':v.dateIntent||'unsure',participants:3,state:draft.state,note:''};
+  if(draft.kind==='movie'&&v.episode)data.episode=Number(v.episode);
   if(v.workId)data.workId=v.workId;else if(draft.kind==='other')data.title=v.title;else{data.workTitle=v.workTitle;for(const key of ['en','year','director','genre','language','country','type'])data[key]=v[key];if(draft.link)data.douban={id:draft.link.id,rating:draft.link.rating??null,checkedAt:draft.link.checkedAt||'',ratingNote:draft.link.notice||'豆瓣资料快照，非实时'};if(draft.source?.nameSourceUrl)data.nameSourceUrl=draft.source.nameSourceUrl;}return data;
  }
  async function save(form){
   if(!draft||draft.saving||busy)return;
   if(terminal()?draft.step!=='date'||!draft.timingChosen:draft.step!=='confirm')return;capture();
+  const episode=form.elements?.episode;
+  if(episode&&!episode.reportValidity())return;
   const needsName=!(draft.values.workId||draft.kind==='punishment'&&draft.action==='grant');
   if(needsName&&!(draft.values.workTitle||draft.values.title||'').trim())return setStep('name');
   const data=payload(),current=draft;current.saving=true;form.querySelector('.form-error').textContent='';form.querySelector('fieldset').disabled=true;

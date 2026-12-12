@@ -61,7 +61,7 @@ function harness(t){const repo=createRepository();t.after(()=>repo.close());cons
 };const context=vm.createContext({TimelineEngine:require('./timeline-engine.js'),console,Date,Set,Map,URL,JSON,Number,String,Object,Array,FormData,AbortController,location:{hash:''},history:{replaceState(){}},document:{querySelector:query,querySelectorAll(){return [];},addEventListener(){}},window:{addEventListener(){}},localStorage:{getItem(){return null;}},setInterval(){},setTimeout(){},clearTimeout(){}});vm.runInContext(fs.readFileSync(__dirname+'/film-metadata.js','utf8'),context);vm.runInContext(fs.readFileSync(__dirname+'/composer.js','utf8'),context);const source=fs.readFileSync(__dirname+'/life.js','utf8');vm.runInContext(source.slice(0,source.lastIndexOf('(async()=>{try{const session=')),context);context.initialState=service.snapshot('puppy');vm.runInContext('state=initialState;preview=true;',context);return {context,nodes,service,run(code){return vm.runInContext(code,context);},main(){return node('#main').innerHTML.replace('id="movie-panel"></div>','id="movie-panel">'+node('#movie-panel').innerHTML+'</div>');}};}
 test('single visual timeline renders event names with no category tabs or tables',t=>{const h=harness(t);h.run("visualFocus='2026-10-05';renderSchedule()");const html=h.main();assert.match(html,/aria-label="饮食男女/);assert.match(html,/aria-label="登堂入室/);assert.match(html,/data-day="2026-10-05"/);assert.equal((html.match(/class="single-axis"/g)||[]).length,1);assert.equal((html.match(/class="visual-node /g)||[]).length,11);assert.doesNotMatch(html,/<table|event-card|data-timeline-filter|class="summary"|upcoming/);const visible=html.replace(/<[^>]*>/g,'').replace('今天','').replace(/[一二三四五六七八九十]+月/g,'');assert.ok(visible.includes('戏梦巴黎'));assert.match(html,/data-quick/);});
 test('all content kinds share the same axis and plan versus done has a graphical state',t=>{const h=harness(t);h.service.createEvent({kind:'book',workTitle:'测试书',date:'2026-10-13',state:'plan',participants:1},'puppy');h.service.createEvent({kind:'game',workTitle:'测试游戏',date:'2026-10-13',state:'done',participants:2},'jammy');h.service.createEvent({kind:'other',title:'散步',date:'2026-10-13',state:'done',participants:3},'puppy');h.service.grant({owner:'puppy',date:'2026-10-13'},'puppy');h.context.updated=h.service.snapshot('puppy');h.run('state=updated;renderSchedule()');assert.match(h.main(),/data-day-group="2026-10-13"/);h.context.hoverNode={getBoundingClientRect(){return {left:300,top:350,width:36,bottom:386};}};h.context.window.innerWidth=1000;h.run("showDayHover('2026-10-13',hoverNode)");const detail=h.nodes.get('#event-detail-row').innerHTML;for(const title of ['测试书','测试游戏','散步','机会'])assert.ok(h.nodes.get('#event-hover-card').innerHTML.includes(title));assert.equal((detail.match(/data-detail-event=/g)||[]).length,1);assert.match(h.main(),/day-group is-done/);assert.equal((h.main().match(/class="single-axis"/g)||[]).length,1);});
-test('movie library keeps independent score labels and ten works',t=>{const h=harness(t);h.run("page='movie';renderLibrary()");assert.match(h.main(),/puppy的评分/);assert.match(h.main(),/Jammy 评分/);assert.match(h.main(),/movie-table-count">10 部/);assert.match(h.main(),/movie-library-management-panel" hidden/);assert.match(h.main(),/library-refinement-fields" hidden/);assert.doesNotMatch(h.main(),/id="bulk-delete"/);h.run("selectMode=true;selected.add('film-1');renderLibrary()");assert.match(h.main(),/已选 1 部/);assert.match(h.main(),/id="bulk-delete"/);});
+test('movie library keeps independent score labels and ten works',t=>{const h=harness(t);h.run("page='movie';renderLibrary()");assert.match(h.main(),/puppy 的评价/);assert.match(h.main(),/jammy 的评价/);assert.match(h.main(),/movie-table-count">10 部/);assert.match(h.main(),/movie-library-management-panel" hidden/);assert.match(h.main(),/library-refinement-fields" hidden/);assert.doesNotMatch(h.main(),/id="bulk-delete"/);h.run("selectMode=true;selected.add('film-1');renderLibrary()");assert.match(h.main(),/已选 1 部/);assert.match(h.main(),/id="bulk-delete"/);});
 test('empty book and game pages guide to the same schedule entry, not fake data',t=>{const h=harness(t);h.run("page='book';renderLibrary()");assert.match(h.main(),/下一本想一起读什么/);assert.match(h.main(),/data-quick-kind="book">＋ 记一笔图书/);assert.doesNotMatch(h.main(),/在日程里记一次/);h.run("page='game';renderLibrary()");assert.match(h.main(),/下一局/);assert.match(h.main(),/计数 0/);});
 test('preview clearly identifies local storage server, punishment balance starts at zero',t=>{const h=harness(t);h.run('navigation();renderPunishments()');assert.match(h.nodes.get('#preview').innerHTML,/本地预览身份/);assert.match(h.main(),/机会获得记录/);assert.match(h.main(),/未使用的机会/);assert.match(h.main(),/disabled/);});
 test('library redaction never renders hidden review note or rating',t=>{const h=harness(t);const w=h.service.snapshot('puppy').works[0];h.service.updateWork(w.id,{version:w.version,reveal:true});h.service.review(w.id,{score:9.3,note:'PRIVATE REVIEW',submitted:true},'jammy');h.context.updated=h.service.snapshot('puppy');h.run("state=updated;page='movie';renderLibrary()");assert.match(h.main(),/待揭晓/);assert.equal(h.main().includes('PRIVATE REVIEW'),false);});
@@ -98,7 +98,7 @@ test('date hit targets are centered and bounded, with shared node and number hov
 test('same-day aggregation shows one icon per category and shows only the selected category after pinning',t=>{const h=harness(t);h.service.createEvent({kind:'other',title:'第三件事',date:'2026-10-05',state:'done',participants:3},'puppy');h.context.updated=h.service.snapshot('puppy');h.run("state=updated;visualFocus='2026-10-05';visualScale=120;renderSchedule()");const html=h.main();assert.equal((html.match(/data-day-group="2026-10-05"/g)||[]).length,1);assert.match(html,/class="day-count">3<\/span>/);assert.doesNotMatch(html,/101px \* var\(--visual-zoom\)|147px \* var\(--visual-zoom\)/);h.context.hoverNode={getBoundingClientRect(){return {left:300,top:350,width:36,bottom:386};}};h.context.window.innerWidth=1000;h.run("showDayHover('2026-10-05',hoverNode)");const palette=h.nodes.get('#event-hover-card').innerHTML,detail=h.nodes.get('#event-detail-row').innerHTML;assert.equal((palette.match(/data-visual-event=/g)||[]).length,2);assert.equal((palette.match(/data-event-kind="movie"/g)||[]).length,1);for(const title of ['登堂入室','分手的决心','第三件事'])assert.ok(palette.includes(title));assert.equal((detail.match(/data-detail-event=/g)||[]).length,1);h.run("showEventHover(visibleEvents().find(e=>e.title==='第三件事').id,hoverNode)");assert.match(h.nodes.get('#event-detail-row').innerHTML,/第三件事/);assert.doesNotMatch(h.nodes.get('#event-detail-row').innerHTML,/登堂入室|分手的决心/);h.run("pinDay('2026-10-05',hoverNode,visibleEvents().find(e=>e.date==='2026-10-05'&&e.kind==='movie').id)");const records=h.nodes.get('#event-detail-row').innerHTML;assert.equal((records.match(/data-detail-event=/g)||[]).length,2);assert.match(records,/登堂入室/);assert.match(records,/分手的决心/);assert.doesNotMatch(records,/第三件事|data-day-list-event/);h.run('hideEventHover(true)');assert.equal(h.run('activeDay'),null);});
 test('idle lower region shows pending plans, hover replaces them and leaving restores them',t=>{const h=harness(t);h.service.createEvent({kind:'other',title:'明天散步',date:'2026-10-14',state:'plan',participants:3},'puppy');h.service.createEvent({kind:'other',title:'没确认的旧计划',date:'2026-10-01',state:'plan',participants:1},'puppy');h.context.updated=h.service.snapshot('puppy');h.run('state=updated;renderSchedule()');const panel=h.nodes.get('#schedule-plans');assert.equal(panel.hidden,false);assert.match(panel.innerHTML,/明天散步/);assert.match(panel.innerHTML,/没确认的旧计划/);assert.doesNotMatch(panel.innerHTML,/戏梦巴黎/);h.context.hoverNode={getBoundingClientRect(){return {left:300,top:350,width:36,bottom:386};}};h.context.window.innerWidth=1000;h.run("showDayHover('2026-10-05',hoverNode)");assert.equal(panel.hidden,true);assert.equal(h.nodes.get('#event-detail-row').hidden,false);h.run('hideEventHover()');assert.equal(panel.hidden,false);assert.equal(h.nodes.get('#event-detail-row').hidden,true);assert.match(panel.innerHTML,/明天散步/);});
 test('clicked day stays pinned on leave and exposes inline editors until explicitly released',t=>{const h=harness(t);h.run('renderSchedule()');h.context.hoverNode={getBoundingClientRect(){return {left:300,top:350,width:36,bottom:386};}};h.context.window.innerWidth=1000;h.run("pinDay('2026-10-05',hoverNode);hideEventHover()");assert.equal(h.run('pinnedDay'),'2026-10-05');const row=h.nodes.get('#event-detail-row');assert.equal(row.hidden,false);assert.match(row.innerHTML,/已固定/);assert.match(row.innerHTML,/data-inline-work="film-7"/);assert.match(row.innerHTML,/data-inline-review="film-7"/);assert.doesNotMatch(row.innerHTML,/name="participants"|修改这次日程/);const pinned=row.innerHTML;h.run("showDayHover('2026-10-07',hoverNode)");assert.equal(row.innerHTML,pinned);h.run('hideEventHover(true)');assert.equal(h.run('pinnedDay'),null);assert.equal(row.hidden,true);assert.equal(h.nodes.get('#schedule-plans').hidden,false);});
-test('inline evaluation saves to shared work and immediately appears in library',async t=>{const h=harness(t);const w=h.service.snapshot('puppy').works.find(w=>w.id==='film-7');h.context.FormData=class{constructor(form){this.values=form.values;}[Symbol.iterator](){return this.values[Symbol.iterator]();}};h.context.mockApi=async(path,method,body)=>{if(path==='/api/state')return h.service.snapshot('puppy');return h.service.review(path.split('/').at(-1),body,'puppy');};h.context.inlineForm={dataset:{inlineReview:w.id,version:w.reviews.puppy.version||''},values:[['score','8.7'],['note','这是下方编辑保存的感受']],querySelector(){return {disabled:false,textContent:''};}};h.run("api=mockApi;pinnedDay='2026-10-05'");await h.run('saveInlineDay(inlineForm)');assert.equal(h.service.snapshot('puppy').works.find(x=>x.id===w.id).reviews.puppy.score,8.7);h.run("page='movie';renderLibrary()");assert.match(h.main(),/>8.7<\/button>/);});
+test('inline evaluation saves to shared work and immediately appears in library',async t=>{const h=harness(t);const w=h.service.snapshot('puppy').works.find(w=>w.id==='film-7');h.context.FormData=class{constructor(form){this.values=form.values;}[Symbol.iterator](){return this.values[Symbol.iterator]();}};h.context.mockApi=async(path,method,body)=>{if(path==='/api/state')return h.service.snapshot('puppy');return h.service.review(path.split('/').at(-1),body,'puppy');};h.context.inlineForm={dataset:{inlineReview:w.id,version:w.reviews.puppy.version||''},values:[['score','8.7'],['note','这是下方编辑保存的感受']],querySelector(){return {disabled:false,textContent:''};}};h.run("api=mockApi;pinnedDay='2026-10-05'");await h.run('saveInlineDay(inlineForm)');assert.equal(h.service.snapshot('puppy').works.find(x=>x.id===w.id).reviews.puppy.score,8.7);h.run("page='movie';renderLibrary()");assert.match(h.main(),/>8\.7分<\/span><\/button>/);assert.match(h.main(),/这是下方编辑保存的感受/);});
 test('clicking the same day again releases its pin and restores plans',t=>{const h=harness(t);h.run('renderSchedule()');h.context.hoverNode={getBoundingClientRect(){return {left:300,top:350,width:36,bottom:386};}};h.context.window.innerWidth=1000;h.run("toggleDayPin('2026-10-05',hoverNode)");assert.equal(h.run('pinnedDay'),'2026-10-05');h.run("toggleDayPin('2026-10-05',hoverNode)");assert.equal(h.run('pinnedDay'),null);assert.equal(h.nodes.get('#event-detail-row').hidden,true);assert.equal(h.nodes.get('#schedule-plans').hidden,false);});
 test('dasharray experiment is confined to the pinned node with reduced-motion support',t=>{const h=harness(t);h.run("pinnedDay='2026-10-05';renderSchedule()");assert.match(h.main(),/day-group is-done is-pinned/);assert.match(h.main(),/class="pin-orbit"/);const css=fs.readFileSync(__dirname+'/life.css','utf8');assert.match(css,/stroke-dasharray:3 6/);assert.match(css,/stroke-dashoffset:-54/);assert.match(css,/prefers-reduced-motion:reduce[^}]+animation:none/);});
 test('movie detail keeps only title and independent reviews, with own-account editing',t=>{const h=harness(t);h.run("pinnedDay='2026-10-05';showEventDetail(state.events.find(e=>e.id==='seed-7-0'))");const html=h.nodes.get('#event-detail-row').innerHTML;assert.match(html,/aria-label="电影名"/);assert.match(html,/class="detail-label">puppy<\/span>/);assert.match(html,/>jammy<\/span>/);assert.doesNotMatch(html,/未评分|暂无感受|修改这次日程|name="date"|name="participants"|name="state"|detail-original/);assert.match(html,/movie-meta/);assert.equal((html.match(/data-inline-review=/g)||[]).length,1);});
@@ -515,14 +515,301 @@ test('film editor and filter share fixed formats and reflect saved changes',t=>{
  h.run("state=current;page='movie';renderLibrary();openWork(workId)");
  const extract=markup=>[...markup.matchAll(/<option value="([^"]*)"[^>]*>/g)].map(match=>match[1]);
  const filter=h.main().match(/<select id="library-type"[^>]*>(.*?)<\/select>/)?.[1];
- const editor=h.nodes.get('#modal').innerHTML.match(/<select name="type">(.*?)<\/select>/)?.[1];
+ const editor=h.nodes.get('#modal').innerHTML;
  assert.deepEqual(extract(filter),['',...formats]);
- assert.deepEqual(extract(editor),formats);
- assert.match(editor,/value="剧集" selected/);
+ assert.deepEqual([...editor.matchAll(/type="radio" name="type" value="([^"]+)"/g)].map(m=>m[1]),formats);
+ assert.match(editor,/value="剧集" checked/);
  h.run("libraryType='剧集'");assert.ok(h.run('libraryItems().some(w=>w.id===workId)'));
  const saved=h.service.updateWork(work.id,{version:work.version,type:'综艺'},'puppy');
  assert.equal(saved.type,'综艺');
  h.context.current=h.service.snapshot('puppy');h.run('state=current');
  assert.equal(h.run('libraryItems().some(w=>w.id===workId)'),false);
  h.run("libraryType='综艺'");assert.ok(h.run('libraryItems().some(w=>w.id===workId)'));
+});
+
+test('continue watching suggests the next watched episode, skipping plans and deleted records',t=>{
+ const h=harness(t);
+ const first=h.service.createEvent({kind:'movie',workTitle:'测试纪录片',type:'纪录片',date:'2026-12-10',state:'done',episode:3},'puppy');
+ const workId=first.workId;
+ h.service.createEvent({workId,date:'2026-12-11',state:'plan',episode:6},'puppy');
+ const removed=h.service.createEvent({workId,date:'2026-12-11',state:'done',episode:7},'jammy');
+ h.service.updateEvent(removed.id,{version:removed.version,deleted:true},'jammy');
+ h.context.updated=h.service.snapshot('puppy');
+ h.context.seriesId=workId;
+ assert.equal(h.run('state=updated;nextEpisode(seriesId)'),4);
+ assert.match(h.run('visibleEvents().find(e=>e.workId===seriesId).title'),/第3集/);
+ assert.equal(h.run("isSeries('电影')"),false);
+ assert.equal(h.run("isSeries('电视剧')"),true);
+});
+
+test('film suggestions need typed text, support original names and partial titles, and hide trashed works',t=>{
+ const h=harness(t);
+ h.run("state.works=[{kind:'movie',title:'星海测试剧',en:'Star Sea'},{kind:'movie',title:'星测',deleted:true},{kind:'book',title:'星海'}]");
+ assert.equal(h.run("relatedMovies('').length"),0);
+ for(const q of ['星','星测','star sea'])assert.equal(h.run("relatedMovies('"+q+"')[0].title"),'星海测试剧');
+});
+
+test('combined film search keeps alternate years and merges complementary details',t=>{
+ const h=harness(t);
+ const results=h.run("combineSources([{source:'douban',id:'12345',title:'星海',year:2024,en:''}],[{source:'wiki',title:'星海',year:2024,en:'Stars'},{source:'wiki',title:'星海',year:2023}])");
+ assert.equal(results.length,2);
+ assert.equal(results[0].en,'Stars');
+ assert.equal(results[0].id,'12345');
+ assert.equal(results[1].year,2023);
+});
+
+test('episode scrolling supports optional blank and clamps at the upper limit',t=>{
+ const h=harness(t);
+ h.context.window.matchMedia=()=>({matches:true});
+ h.context.Event=Event;
+ h.context.field={value:1,dispatchEvent(){}};
+ h.run('stepEpisode(field,-1)');
+ assert.equal(h.context.field.value,'');
+ h.run('stepEpisode(field,3)');
+ assert.equal(h.context.field.value,3);
+ h.run('stepEpisode(field,9999)');
+ assert.equal(h.context.field.value,9999);
+});
+
+test('matching a series reveals the next episode beside the title and clearing it excludes the field',t=>{
+ const h=harness(t);
+ const event=h.service.createEvent({kind:'movie',workTitle:'星海测试剧',type:'剧集',episode:1,date:'2026-12-10',state:'done'},'puppy');
+ h.context.updated=h.service.snapshot('puppy');
+ h.run("state=updated;quickKind='movie';quickContent()");
+ assert.match(h.nodes.get('#quick-content').innerHTML,/class="movie-title-row"><input id="new-work-title"[^>]+><div id="quick-episode"/);
+ const input={disabled:true},workId={value:'',dataset:{}},type={value:'电影'},workTitle={value:'星海测试剧'};
+ h.context.form={elements:{workId,type,workTitle,year:{value:''}}};
+ h.nodes.set('#quick-form',h.context.form);
+ h.nodes.set('#work-select',workId);
+ h.nodes.set('#quick-episode',{querySelector:()=>input,classList:{toggle(){}},setAttribute(){}});
+ h.run('matchQuickMovie(form)');
+ assert.equal(workId.value,event.workId);
+ assert.equal(input.disabled,false);
+ assert.equal(input.value,2);
+ workTitle.value='';
+ h.run('matchQuickMovie(form)');
+ assert.equal(input.disabled,true);
+ assert.equal(type.value,'电影');
+});
+
+test('dropping images appends to a quick game draft and ignores the dialog backdrop',t=>{
+ const h=harness(t);
+ let changes=0;
+ const input={id:'quick-game-images',multiple:true,files:[{name:'first.png',type:'image/png'}],
+  dispatchEvent(event){assert.equal(event.type,'change');changes++;}};
+ h.context.Event=Event;
+ h.context.DataTransfer=class{
+  files=[];
+  items={add:file=>this.files.push(file)};
+ };
+ h.nodes.set('#modal',{open:true,contains:()=>true,querySelector:()=>input});
+ const drop={target:{closest:()=>null},dataTransfer:{files:[{name:'second.jpg',type:'image/jpeg'},{name:'third.png',type:'image/png'}]},
+  preventDefault(){},stopImmediatePropagation(){}};
+ h.context.drop=drop;
+ h.run('dropImages(drop)');
+ assert.equal(changes,0);
+ drop.target.closest=()=>({});
+ h.run('dropImages(drop)');
+ assert.equal(changes,1);
+ assert.deepEqual(input.files.map(file=>file.name),['first.png','second.jpg','third.png']);
+});
+
+test('retired theme links preserve page and query without loading any alternate skin',()=>{
+ const read=file=>fs.readFileSync(require('node:path').join(__dirname,file),'utf8');
+ const redirect=read('pixel-schedule.html').match(/<script>([^<]+)<\/script>/)[1];
+ let url;
+ vm.runInNewContext(redirect,{location:{search:'?from=bookmark',hash:'#movie/board',replace(value){url=value;}}});
+ assert.equal(url,'/?from=bookmark#movie/board');
+ for(const file of ['index.html','server.cjs','../fc-entry.cjs']){
+  assert.doesNotMatch(read(file),/(appearance|pixel-console|pixel-schedule)\.(css|js)/);
+ }
+});
+test('rapid filter reversal ignores stale callbacks and reduced motion cancels a pending fold',t=>{
+ const h=harness(t),animations=[];
+ h.context.requestAnimationFrame=()=>{};
+ h.context.window.matchMedia=()=>({matches:false});
+ h.context.getComputedStyle=()=>({opacity:'.6'});
+ const panel=h.context.testPanel={hidden:true,getBoundingClientRect(){return {height:this.hidden?0:54};},
+  animate(){const a={cancel(){this.cancelled=true;}};animations.push(a);return a;}};
+ const toggle=open=>h.run('foldOptions(testPanel,'+open+')');
+ toggle(true);toggle(false);toggle(true);
+ assert.ok(animations[0].cancelled&&animations[1].cancelled);
+ animations[1].onfinish();
+ assert.equal(panel.hidden,false);
+ h.context.window.matchMedia=()=>({matches:true});
+ toggle(false);
+ animations[2].onfinish();
+ assert.equal(panel.hidden,true);
+ assert.equal(animations.length,3);
+});
+
+test('work editor isolates the signed-in review and only opens partner scores read-only',t=>{
+ const h=harness(t);
+ h.nodes.set('#my-score',{focus(){}});
+ for(const owner of ['puppy','jammy']){
+  const partner=owner==='puppy'?'jammy':'puppy';
+  h.context.owner=owner;
+  h.context.partner=partner;
+  h.context.snapshotForOwner=h.service.snapshot(owner);
+  h.run('person=owner;state=snapshotForOwner');
+  h.run("state.works[0].reviews[partner]={score:8,note:'partner-note'};openWork(state.works[0].id,owner)");
+  const dialog=()=>h.nodes.get('#modal').innerHTML;
+  assert.match(dialog(),/id="review-form"/);
+  assert.doesNotMatch(dialog(),/partner-note|review-grid/);
+  assert.match(dialog(),/关联日程.*data-record-work/);
+  h.run('openWork(state.works[0].id,partner)');
+  assert.match(dialog(),/partner-note/);
+  assert.doesNotMatch(dialog(),/review-form|my-score/);
+  h.run('state.works[0].reviews[partner].hidden=true;openWork(state.works[0].id,partner)');
+  assert.doesNotMatch(dialog(),/partner-note|8\.0/);
+ }
+});
+
+test('one review action submits in reveal mode and respects both participants',t=>{
+ const h=harness(t);
+ const w=h.service.createWork({kind:'movie',title:'揭晓测试'},'puppy');
+ h.context.workId=w.id;
+ h.nodes.set('#my-score',{focus(){}});
+ const editor=()=>{
+  h.context.current=h.service.snapshot('puppy');
+  h.run("state=current;openWork(workId,person)");
+  return h.nodes.get('#modal').innerHTML;
+ };
+ assert.match(editor(),/>保存评价</);
+ h.service.updateWork(w.id,{version:w.version,reveal:true});
+ const html=editor();
+ assert.match(html,/>提交评价</);
+ assert.doesNotMatch(html,/name="submitted"/);
+ const payload=h.run("reviewPayload(state.works.find(w=>w.id===workId),{score:'8',note:'我的感想'})");
+ assert.equal(payload.submitted,true);
+ h.service.review(w.id,payload,'puppy');
+ const visible=()=>h.service.snapshot('jammy').works.find(x=>x.id===w.id).reviews.puppy;
+ assert.equal(visible().hidden,true);
+ h.service.review(w.id,{score:9,note:'另一条感想',submitted:true},'jammy');
+ assert.equal(visible().note,'我的感想');
+});
+
+test('reveal switch updates in place without refocusing, replacing the draft or showing a success toast',async t=>{
+ const h=harness(t);
+ const before=h.service.snapshot('puppy').works[0];
+ const control=h.context.control={id:'work-reveal',dataset:{workId:before.id},isConnected:true};
+ const submit={textContent:'保存评价'};
+ h.nodes.set('#review-form button[type=submit]',submit);
+ h.context.mockApi=async(path,method,body)=>path==='/api/state'?h.service.snapshot('puppy'):h.service.updateWork(before.id,body);
+ h.run("api=mockApi;openWork=()=>{throw Error('reopened')};modal=()=>{throw Error('replaced')}");
+ for(const enabled of [true,false,true]){
+  control.checked=enabled;
+  await h.run('saveWorkOption(control)');
+  assert.equal(submit.textContent,enabled?'提交评价':'保存评价');
+  assert.equal(control.disabled,false);
+  assert.equal(h.nodes.get('#toast')?.textContent||'','');
+ }
+ h.context.mockApi=async()=>{throw Error('保存失败')};
+ control.checked=false;
+ h.run('api=mockApi');
+ await h.run('saveWorkOption(control)');
+ assert.equal(control.checked,true);
+ assert.equal(h.nodes.get('#toast').textContent,'保存失败');
+});
+
+test('an already open dialog never replays entrance motion',t=>{
+ const h=harness(t);
+ h.context.window.matchMedia=()=>({matches:false});
+ h.context.testDialog={animate(){assert.fail('dialog replayed');},querySelector(){assert.fail('body animated');}};
+ h.run('pointerMotion=true;enterCreation(testDialog,true)');
+});
+
+test('library cells keep the detail trigger on titles only, protecting the other review',t=>{
+ const h=harness(t);
+ h.run("page='movie';renderLibrary()");
+ const table=h.main().match(/<table class="library-table"[\s\S]*?<\/table>/)[0];
+ for(const b of table.matchAll(/<button [^>]*data-work="/g))assert.match(b[0],/class="work-name"/);
+ for(const key of ['status','genre','year','language','type','puppy']){
+  h.context.key=key;
+  assert.match(h.run('libraryCell(state.works[0],key)'),/data-edit-cell/);
+ }
+ assert.doesNotMatch(h.run("libraryCell(state.works[0],'jammy')"),/data-edit-cell|data-work=/);
+ assert.throws(()=>h.run("cellPatch(state.works[0],'year',{},'999','')"),/年份|2100/);
+ assert.throws(()=>h.run("cellPatch(state.works[0],'puppy',{score:true},'11','')"),/评分|10/);
+});
+test('editing one date targets its own event and leaves the other dates and episode intact',t=>{
+ const h=harness(t);
+ const work=h.service.createWork({kind:'movie',type:'剧集',title:'分集日期测试'},'puppy');
+ const events=[1,2].map(episode=>h.service.createEvent({workId:work.id,state:'done',date:'2026-09-0'+episode,episode},'puppy'));
+ h.context.current=h.service.snapshot('puppy');h.context.work=work;h.context.eventId=events[1].id;
+ const [resource,id,body]=h.run("state=current;cellPatch(work,'dates',cellSpec(work,'dates',eventId),'2026-09-07')");
+ assert.equal(resource,'events');assert.equal(id,events[1].id);
+ h.service.updateEvent(id,body,'puppy');
+ const current=h.service.snapshot('puppy').events;
+ assert.equal(current.find(e=>e.id===events[0].id).date,'2026-09-01');
+ const edited=current.find(e=>e.id===id);
+ assert.equal(edited.date,'2026-09-07');assert.equal(edited.episode,2);
+});
+test('inline score keeps the personal note and reveal requirements',t=>{
+ const h=harness(t);
+ const work=h.service.createWork({kind:'book',title:'单格评分测试'},'puppy');
+ h.service.review(work.id,{score:6,note:'保留原感想'},'puppy');
+ h.context.book=h.service.snapshot('puppy').works.find(w=>w.id===work.id);
+ const [resource,id,payload]=h.run("cellPatch(book,'puppy',cellSpec(book,'puppy'),'9.2',book.reviews.puppy.note)");
+ assert.equal(resource,'reviews');
+ const result=h.service.review(id,payload,'puppy');
+ assert.equal(result.note,'保留原感想');assert.equal(result.score,9.2);
+ assert.throws(()=>h.run("cellPatch({...book,reveal:true},'puppy',{score:true},'8','')"),/感想/);
+});
+
+test('timeline shows both current notes, groups older avatars by zoom and escapes text',t=>{
+ const h=harness(t);
+ const markup=h.run(`state.dayNotes=[{person:'puppy',date:today(),message:'<img>'},{person:'jammy',date:today(),message:'今晚见'},
+ {person:'jammy',date:shift(today(),-2),message:'历史一'},{person:'puppy',date:shift(today(),-1),message:'历史二'}];
+ axisNotes(T.index(today())-5,10)`);
+ assert.match(markup,/&lt;img&gt;/);
+ assert.match(markup,/今晚见/);
+ assert.doesNotMatch(markup,/历史/);
+ assert.equal((markup.match(/class="past-note"/g)||[]).length,2);
+ const zoom=h.run('visualScale=12;axisNotes(T.index(today())-5,10)');
+ assert.equal((zoom.match(/class="past-note"/g)||[]).length,1);
+ assert.match(zoom,/<small>2<\/small>/);
+});
+test('poster drops target the film row and clipboard images update the open detail without replacing it',async t=>{
+ const h=harness(t),w=h.service.snapshot('puppy').works.find(w=>w.kind==='movie'&&!w.deleted);
+ const hint={isConnected:true},file={type:'image/png'},region={isConnected:true,setAttribute(){},removeAttribute(){},matches(){return false;}};
+ const row={...region,querySelector:()=>({dataset:{work:w.id}})};
+ const cover={...region,dataset:{posterPicker:w.id},matches:s=>s==='.work-cover'};
+ const dialog={open:false,querySelector:s=>s.includes('.work-cover')?cover:s==='.cover-error'?hint:null};
+ h.nodes.set('#modal',dialog);
+ let writes=0;
+ h.context.savePoster=async(path,method,data)=>{
+  assert.equal(path,'/api/posters/local/'+w.id);
+  assert.equal(method,'POST');
+  writes++;
+  return h.service.uploadPoster(w.id,data,'puppy');
+ };
+ h.run("api=savePoster;imageToJpeg=async()=>'/9j/4AAC/9k=';posterWorkId='stale';toast=()=>{}");
+ h.context.ev={target:{closest:s=>s.includes('.movie-table-list')?row:null},dataTransfer:{files:[file]},preventDefault(){},stopImmediatePropagation(){}};
+ await h.run('dropImages(ev)');
+ assert.equal(writes,1);
+ dialog.open=true;
+ h.context.ev={target:{},clipboardData:{items:[{kind:'file',getAsFile:()=>file}]},preventDefault(){}};
+ await h.run('pasteImages(ev)');
+ assert.equal(hint.hidden,true);
+ assert.match(cover.innerHTML,/\/api\/posters\//);
+ assert.equal(writes,2);
+ h.context.ev={clipboardData:{items:[{kind:'string'}]},preventDefault(){assert.fail('text paste must be preserved');}};
+ await h.run('pasteImages(ev)');
+ assert.equal(writes,2);
+});
+test('review chips have stable owners and concealed notes never enter the table or gallery',t=>{
+ const h=harness(t);
+ h.run("page='movie';renderLibrary()");
+ assert.doesNotMatch(h.main(),/data-library-cell="(people|year)"|data-column="people"/);
+ const film=h.run('state.works[0]');
+ film.reviews={puppy:{score:8.5,note:'喜欢'},jammy:{score:8.6,note:'保密',hidden:true}};
+ h.context.film=film;
+ const card=h.run('moviePosterCard(film)');
+ assert.match(card,/data-owner="puppy"[^>]*>8\.5分</);
+ assert.doesNotMatch(card,/★|8\.6分|保密/);
+ assert.match(h.run("libraryCell(film,'puppy')"),/<summary><span>喜欢/);
+ assert.doesNotMatch(h.run("libraryCell(film,'jammy')"),/8\.6|保密/);
+ film.reviews.jammy.hidden=false;
+ assert.match(h.run("libraryCell(film,'jammy')"),/data-owner="jammy"[^>]*>8\.6分</);
 });

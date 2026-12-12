@@ -91,3 +91,44 @@ test('undated plans persist future and unsure independently without a placeholde
 test('scheduling and unscheduling a plan preserves work, reviews, and plan state',t=>{const {s}=setup(t);const e=s.createEvent({kind:'game',workTitle:'新游戏',state:'plan',dateIntent:'future'},'puppy');s.review(e.workId,{score:8.1,note:'保留',submitted:false},'puppy');const dated=s.updateEvent(e.id,{version:e.version,date:'2027-02-13',dateIntent:'dated'});assert.equal(dated.state,'plan');assert.equal(dated.workId,e.workId);const undated=s.updateEvent(e.id,{version:dated.version,date:'',dateIntent:'unsure'});assert.equal(undated.date,'');assert.equal(s.snapshot('puppy').works.find(w=>w.id===e.workId).reviews.puppy.note,'保留');assert.throws(()=>s.updateEvent(e.id,{version:dated.version,date:'2027-02-15'}),/更新/);});
 test('completed records require real dates and invalid timing rolls back new works',t=>{const {s}=setup(t),count=s.snapshot('puppy').works.length;assert.throws(()=>s.createEvent({kind:'movie',workTitle:'不应保存',state:'done',dateIntent:'unsure'},'puppy'),/具体日期/);assert.equal(s.snapshot('puppy').works.length,count);const e=s.createEvent({kind:'other',title:'事',state:'plan',dateIntent:'future'},'puppy');assert.throws(()=>s.updateEvent(e.id,{version:e.version,state:'done'}),/具体日期/);assert.throws(()=>s.updateEvent(e.id,{version:e.version,dateIntent:'wrong'}),/日期选项/);});
 test('undated punishment demands can be scheduled only by their owner without spending again',t=>{const {s}=setup(t);s.grant({owner:'puppy',date:'2026-10-14'},'puppy');const d=s.demand({requestId:'undated',title:'早餐',dateIntent:'future'},'puppy'),e=s.snapshot('puppy').events.find(e=>e.demandId===d.id);assert.equal(e.date,'');assert.throws(()=>s.updateEvent(e.id,{version:e.version,date:'2026-11-01'},'jammy'),/提出要求/);const scheduled=s.updateEvent(e.id,{version:e.version,date:'2026-11-01'},'puppy');assert.equal(scheduled.state,'plan');const snap=s.snapshot('puppy');assert.equal(snap.demands[0].date,'2026-11-01');assert.equal(snap.chances[0].spent,1);assert.throws(()=>s.updateEvent(e.id,{version:scheduled.version,state:'done'},'puppy'),/权限/);});
+
+test('episodes belong to individual viewings, can be corrected or cleared and reject invalid numbers',t=>{
+ const {s}=setup(t);
+ const first=s.createEvent({kind:'movie',workTitle:'测试剧',type:'剧集',episode:1,date:'2026-12-10',state:'done'},'puppy');
+ const second=s.createEvent({workId:first.workId,episode:2,date:'2026-12-11',state:'done'},'jammy');
+ const viewings=s.snapshot('puppy').events.filter(e=>e.workId===first.workId);
+ assert.deepEqual(viewings.map(e=>e.episode),[1,2]);
+ assert.throws(()=>s.updateEvent(second.id,{version:second.version,episode:1.5},'jammy'),/集数/);
+ const corrected=s.updateEvent(second.id,{version:second.version,episode:'3'},'jammy');
+ assert.equal(corrected.episode,3);
+ assert.equal(s.updateEvent(second.id,{version:corrected.version,episode:''},'jammy').episode,null);
+ assert.equal(s.snapshot('jammy').events.find(e=>e.id===first.id).episode,1);
+});
+
+test('avatars and day notes are shared but written only by the signed-in account',async t=>{
+ const {repo,s}=setup(t);
+ const app=createApplication({repository:repo,seed,env:{}});
+ const send=(path,body,owner='puppy')=>app.handle(new Request('http://localhost/api/'+path,{
+  headers:{'X-Preview-Person':owner,'Content-Type':'application/json'},method:body?'PATCH':'GET',body:body?JSON.stringify(body):undefined
+ }));
+ const jpeg=Buffer.from([255,216,255,224,255,217]).toString('base64');
+ assert.equal((await send('avatar',{person:'jammy',jpeg})).status,403);
+ assert.equal((await send('avatar',{person:'puppy',jpeg:'invalid'})).status,400);
+ assert.equal((await send('avatar',{person:'puppy',jpeg})).status,200);
+ const image=await send('avatar/puppy',null,'jammy');
+ assert.equal(image.headers.get('Content-Type'),'image/jpeg');
+ assert.equal(Buffer.from(await image.arrayBuffer()).toString('base64'),jpeg);
+ assert.equal(s.snapshot('jammy').avatars.puppy,1);
+ const date=new Date().toISOString().slice(0,10);
+ const note={person:'puppy',date,message:'今天一起看电影'};
+ assert.equal((await send('day-note',note,'jammy')).status,403);
+ assert.equal((await send('day-note',note)).status,200);
+ assert.equal((await send('day-note',note)).status,409);
+ assert.equal((await send('day-note',{...note,message:'更新',version:1})).status,200);
+ assert.equal((await send('day-note',{...note,person:'jammy'},'jammy')).status,200);
+ assert.equal(s.snapshot('puppy').dayNotes.length,2);
+ assert.equal((await send('day-note',{...note,remove:true,version:2})).status,200);
+ assert.equal(s.snapshot('puppy').dayNotes[0].person,'jammy');
+ assert.throws(()=>s.saveDayNote({...note,date:'2000-01-01'},'puppy'),/今天/);
+ assert.throws(()=>s.saveDayNote({...note,message:'字'.repeat(81)},'puppy'),/太长/);
+});

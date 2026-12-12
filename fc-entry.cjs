@@ -32,7 +32,7 @@ try{
  console.error('FC bootstrap failed:',error&&(error.stack||error.message||String(error)));
 }
 const types={'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.js':'application/javascript; charset=utf-8'};
-const allowed=new Set(['index.html','life.js','composer.js','timeline-engine.js','life.css','style.css','backup.html','film-metadata.js','orbit-preview.html','orbit-preview.css','orbit-preview.js','orbit-geometry.js','pixel-schedule.html','pixel-schedule.css','pixel-schedule.js','pixel-console.css','pixel-console.js','appearance.js','appearance.css','poster-hall.css']);
+const allowed=new Set(['index.html','life.js','composer.js','timeline-engine.js','life.css','style.css','backup.html','film-metadata.js','orbit-preview.html','orbit-preview.css','orbit-preview.js','orbit-geometry.js','pixel-schedule.html','poster-hall.css']);
 const frontendDir=path.join(__dirname,'frontend');
 function staticResponse(req,url){
  if(req.method!=='GET'){return ok(405,{},'',false);}
