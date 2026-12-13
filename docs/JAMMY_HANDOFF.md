@@ -1,4 +1,15 @@
-# Jammy · 开发交接
+# Jammy · 开发交接（DeepSeek 上传 · 2026-12-13）
+
+## 最新同步 · 2026-12-13 · **【DeepSeek 上传】** 补交 Codex 未提交的本地版本
+
+> **这份文档和这个提交由 DeepSeek 上传，不是 Codex。** 上传内容是 Codex 在 2026-12-13 00:23 留在本地、尚未提交的工作区版本，**原样保存，没有做任何代码修改**。
+
+@jammyGitu 本次把 `codex/pixel-schedule` 从 `6de8a8e` 前进一个提交，main 未改动。
+
+- 提交内容就是当时工作区里未提交的改动：`backend/ots-repository-worker.cjs`、`backend/ots-repository.cjs`、`backend/service.cjs`、`backend/service.test.cjs`、`frontend/life.js`，以及新增的 `frontend/three-r149.min.js`、`frontend/THREE-LICENSE.txt`、`frontend/motion-preview.html`。
+- 这些改动对应上一段交接里说的「时间轴活动概览、图片上传、游戏截图按日程显示」等能力，Codex 当时已部署到线上但没有提交。
+- **重要**：DeepSeek 之后做的界面调整（确认页「写点感想」、顶部工具条图标统一、去掉游戏页「图片」入口等）**只部署在线上 FC，还没有进入 Git**，这个提交里不包含它们。
+- 本地运行：`node frontend/server.cjs`，打开 `http://127.0.0.1:4173/#schedule`；`node --test` 可跑测试。部署凭据、数据库、私人附件与发布包都不在提交中。
 
 ## 最新同步 · 2026-12-13 · 时间轴活动概览与图片上传
 

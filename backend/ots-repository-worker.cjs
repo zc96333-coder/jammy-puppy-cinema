@@ -102,7 +102,8 @@ async function realGetRangeAll(bucket){
  for(;;){
   const data=await call('getRange',{tableName:DOCS,direction:OTS.Direction.FORWARD,inclusiveStartPrimaryKey:start,exclusiveEndPrimaryKey:[{bucket},{id:OTS.INF_MAX}],limit:200});
   for(const r of data.rows){
-   const a=attrsOf(r);rows.push({body:a.body,version:a.version,seq:a.seq});
+   const a=attrsOf(r);rows.push({body:a.body,version:a.version,seq:a.seq,
+    ...(bucket==='reviews'?{writtenAt:Number(r.attributes.find(attr=>attr.columnName==='version')?.timestamp)}:{})});
   }
   if(!data.nextStartPrimaryKey)break;
   start=data.nextStartPrimaryKey;

@@ -148,6 +148,7 @@ function createOtsRepository(env=process.env){
    return imageTimes.get(id);
   },
   get(bucket,id){return depth>0?txGet(bucket,id):directGet(bucket,id);},
+  listReviewsWithTime(){return call({op:'list',bucket:'reviews'}).map(r=>({...recordOf(r),writtenAt:r.writtenAt}));},
   list(bucket){return depth>0?txList(bucket):directList(bucket);},
   put(bucket,id,data,expected){return depth>0?txPut(bucket,id,data,expected):directPut(bucket,id,data,expected);},
   remove(bucket,id){if(depth>0)txRemove(bucket,id);else directRemove(bucket,id);},

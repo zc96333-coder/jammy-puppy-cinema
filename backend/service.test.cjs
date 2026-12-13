@@ -149,3 +149,31 @@ test('book and daily photos belong to one event and are idempotent',t=>{
  }
  assert.throws(()=>s.uploadEventImage('seed-7-0',{jpeg,imageId},'puppy'),/日程不存在/);
 });
+test('session reviews stay independent across dates, duplicate days, owners and works',t=>{
+ const {s,repo}=setup(t);
+ for(const kind of ['game','movie','book']){
+  const w=s.createWork({kind,title:'session '+kind},'puppy');
+  const add=date=>s.createEvent({workId:w.id,date,state:'done'},'puppy');
+  const a=add('2026-12-06'),b=add('2026-12-12'),c=add('2026-12-12');
+  const read=id=>s.snapshot('puppy').events.find(e=>e.id===id).reviews;
+  repo.put('reviews',w.id+':puppy',{person:'puppy',workId:w.id,score:10,note:'old',submitted:true});
+  repo.listReviewsWithTime=()=>repo.list('reviews').map(r=>({...r,writtenAt:Date.parse('2026-12-05T16:02:00Z')}));
+  assert.equal(read(a.id).puppy.note,'old');
+  assert.equal(read(b.id).puppy.score,null);
+  const payload={eventId:b.id,score:7,note:'new',submitted:true};
+  s.review(w.id,payload,'puppy');
+  assert.equal(read(b.id).puppy.note,'new');
+  assert.equal(read(c.id).puppy.score,null);
+  assert.throws(()=>s.review(w.id,payload,'puppy'));
+  assert.throws(()=>s.review(w.id,{...payload,eventId:'seed-7-0'},'jammy'));
+  s.review(w.id,{...payload,eventId:a.id,score:0},'puppy');
+  assert.equal(read(a.id).puppy.score,0);
+  const work=repo.get('works',w.id);
+  repo.put('works',w.id,{...work,reveal:true},work.version);
+  s.review(w.id,{...payload,eventId:c.id},'jammy');
+  assert.equal(read(c.id).jammy.note,undefined);
+  s.review(w.id,payload,'jammy');
+  assert.equal(read(b.id).jammy.note,'new');
+  assert.equal(read(c.id).jammy.hidden,true);
+ }
+});

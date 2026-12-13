@@ -1236,11 +1236,11 @@ const title=pinnedDay?'<form class="movie-title-form" data-inline-work="'+work.i
   const review=work.reviews?.[p],editable=p===person;
   if(!editable)return partnerReviewCard(work,p);
   return '<section class="own-review"><span class="detail-label">'+p+'</span>'+
-   (editable?'<form class="movie-review-form" data-inline-review="'+work.id+'" data-version="'+(review?.version||'')+'">'+movieRatingBar(review,p,true)+'<textarea name="note" aria-label="'+p+' 感受" rows="3" maxlength="2000" placeholder="感受">'+esc(review?.note||'')+'</textarea>'+inlineReviewAction(work)+'</form>':movieRatingBar(review,p,false)+'<p class="movie-review-note">'+esc(review?.hidden?'待揭晓':review?.note||'')+'</p>')+'</section>';
+   (editable?'<form class="movie-review-form" data-review-event="'+esc(event?.id||'')+'" data-inline-review="'+work.id+'" data-version="'+(review?.version||'')+'">'+movieRatingBar(review,p,true)+'<textarea name="note" aria-label="'+p+' 感受" rows="3" maxlength="2000" placeholder="感受">'+esc(review?.note||'')+'</textarea>'+inlineReviewAction(work)+'</form>':movieRatingBar(review,p,false)+'<p class="movie-review-note">'+esc(review?.hidden?'待揭晓':review?.note||'')+'</p>')+'</section>';
  }).join('')+'</div></div>';
 }
 function eventDetailHTML(event){
- const work=state.works.find(w=>w.id===event.workId),chance=state.chances.find(c=>c.id===event.chanceId),demand=state.demands.find(d=>d.id===event.demandId);
+ const source=state.works.find(w=>w.id===event.workId),work=source&&{...source,reviews:event.reviews||{}},chance=state.chances.find(c=>c.id===event.chanceId),demand=state.demands.find(d=>d.id===event.demandId);
  if(work?.kind==='movie')return simpleMovieDetail(work,event);
  const facts=[event.date,labels[event.kind],peopleText(event.participants),event.state==='plan'?'计划':'已做'];
  if(work){if(work.year)facts.push(work.year);if(work.director)facts.push((work.kind==='book'?'作者：':work.kind==='game'?'开发者：':'导演：')+work.director);for(const k of ['genre','country','language','type'])if(work[k])facts.push(work[k]);}
@@ -1288,7 +1288,7 @@ function selectDayRecord(id){
 function activitySummary(e,multiDate){
  const work=state.works.find(w=>w.id===e.workId);
  const scores=['puppy','jammy'].map(owner=>{
-  const score=hallScore(work?.reviews?.[owner]);
+  const score=hallScore(e.reviews?.[owner]);
   return score?scoreChip(owner,score):'';
  }).join('');
  const meta=[multiDate?eventDateLabel(e):'',labels[e.kind],peopleText(e.participants),e.state==='plan'?'计划':'已完成'].filter(Boolean).join(' · ');
@@ -1308,13 +1308,13 @@ function showEventDetail(){
   selectDayRecord(restore);
  }
 }
-function inlineDayEditor(e){
- const work=state.works.find(w=>w.id===e.workId),mine=work?.reviews?.[person];
+function inlineDayEditor(e,reviewOnly=false){
+ const work=state.works.find(w=>w.id===e.workId),mine=e.reviews?.[person];
  if(work?.kind==='movie')return '';
  const eventForm=e.demandId||e.chanceId?'<button data-event="'+e.id+'" class="tiny-button">管理这条惩罚记录</button>':
  '<details class="inline-editor"><summary>修改这次日程</summary><form data-inline-event="'+e.id+'" data-version="'+e.version+'"><div class="inline-fields"><label>日期<input name="date" type="date" value="'+e.date+'" required></label><label>参与人<select name="participants">'+[[3,'一起'],[1,'puppy'],[2,'jammy']].map(([v,l])=>'<option value="'+v+'" '+(e.participants===v?'selected':'')+'>'+l+'</option>').join('')+'</select></label><label>状态<select name="state"><option value="plan" '+(e.state==='plan'?'selected':'')+'>想做</option><option value="done" '+(e.state==='done'?'selected':'')+'>做了</option></select></label></div><label>这次的备注<textarea name="note" rows="2" maxlength="2000">'+esc(e.note)+'</textarea></label><p class="form-error" role="alert"></p><button type="submit" class="secondary">保存日程</button></form></details>';
- const reviewForm=work?'<details class="inline-editor"><summary>修改 '+esc(person)+' 的评分与感受</summary><form data-inline-review="'+work.id+'" data-version="'+(mine?.version||'')+'"><label>评分<input name="score" type="number" min="0" max="10" step="0.1" value="'+(mine?.score??'')+'" placeholder="0–10"></label><label>感受<textarea name="note" rows="3" maxlength="2000">'+esc(mine?.note||'')+'</textarea></label>'+inlineReviewAction(work)+'</form></details>':'';
- return eventForm+reviewForm;
+ const reviewForm=work?'<details class="inline-editor"><summary>修改 '+esc(person)+' 的评分与感受</summary><form data-review-event="'+esc(e.id)+'" data-inline-review="'+work.id+'" data-version="'+(mine?.version||'')+'"><label>评分<input name="score" type="number" min="0" max="10" step="0.1" value="'+(mine?.score??'')+'" placeholder="0–10"></label><label>感受<textarea name="note" rows="3" maxlength="2000">'+esc(mine?.note||'')+'</textarea></label>'+inlineReviewAction(work)+'</form></details>':'';
+ return reviewOnly?reviewForm:eventForm+reviewForm;
 }
 function titleEditOutline(){return '<svg class="title-edit-outline" aria-hidden="true" focusable="false"><rect x="1" y="1" rx="7" width="100%" height="100%"/></svg>';}
 function showTitleSaved(id){
@@ -1336,8 +1336,34 @@ async function saveInlineDay(form){
   const values=Object.fromEntries(new FormData(form));
   if(form.dataset.inlineEvent){const payload={...values,participants:Number(values.participants),version:Number(form.dataset.version)};await api('/api/events/'+form.dataset.inlineEvent,'PATCH',payload);pinnedDay=values.date;}
   else if(form.dataset.inlineWork){await api('/api/works/'+form.dataset.inlineWork,'PATCH',{title:values.title,version:Number(form.dataset.version)});}
-  else{const payload=reviewPayload(state.works.find(w=>w.id===form.dataset.inlineReview),values,form.dataset.version);await api('/api/reviews/'+form.dataset.inlineReview,'PATCH',payload);}
+  else{const payload=reviewPayload(state.works.find(w=>w.id===form.dataset.inlineReview),values,form.dataset.version);
+   const eventId=form.dataset.reviewEvent||form.closest?.('[data-detail-event]')?.dataset?.detailEvent;
+   if(eventId)payload.eventId=eventId;
+   await api('/api/reviews/'+form.dataset.inlineReview,'PATCH',payload);}
   await refresh(false);
+  const container=form.closest?.('[data-detail-event]');
+  if(form.dataset.inlineReview&&container?.dataset?.detailEvent){
+   const event=visibleEvents().find(e=>e.id===container.dataset.detailEvent);
+   form.dataset.version=event.reviews[person].version;
+   form.querySelector('.form-error').textContent='';
+   if(container.matches('.game-moment')){
+    container.querySelector('.moment-grades').innerHTML=momentGrades(event);
+    const average=$('[data-game-average="'+event.workId+'"]');
+    if(average)average.textContent=gameAverage(visibleEvents(),event.workId);
+   }else{
+    const template=document.createElement('template');
+    template.innerHTML=activitySummary(event,false)+eventDetailHTML(event);
+    const entry=$('[data-day-record="'+event.id+'"]');
+    entry.querySelector('.activity-scores')?.remove();
+    const scores=template.content.querySelector('.activity-scores');
+    if(scores)entry.querySelector('.activity-arrow').before(scores);
+    for(const selector of ['.detail-reviews','.partner-review .review-front']){
+     const target=container.querySelector(selector),next=template.content.querySelector(selector);
+     if(target&&next)target.replaceChildren(...next.childNodes);
+    }
+   }
+   return;
+  }
   if(form.closest?.('.activity-detail')){
    const work=state.works.find(w=>w.id===(form.dataset.inlineWork||form.dataset.inlineReview));
    if(form.dataset.inlineWork)form.dataset.version=work.version;
@@ -1525,12 +1551,24 @@ function gameImagesForEvent(work,event,events){
   ?image.eventId===event.id
   :exactDay&&image.uploadDate===event.date);
 }
+function gameAverage(events,id){
+ const scores=events.filter(e=>e.workId===id).flatMap(e=>Object.values(e.reviews||{}))
+  .filter(r=>!r.hidden&&Number.isFinite(r.score)).map(r=>r.score);
+ return scores.length?'均分 '+(scores.reduce((a,b)=>a+b,0)/scores.length).toFixed(1):'';
+}
+function momentGrades(event){
+ return ['puppy','jammy'].map(owner=>{
+  const review=event.reviews?.[owner],score=hallScore(review);
+  const note=review&&!review.hidden?review.note:'';
+  return score||note?'<p>'+esc(owner)+' '+(score?scoreChip(owner,score):'')+' '+esc(note)+'</p>':'';
+ }).join('');
+}
 function renderGameMoments(){
  const works=new Map(state.works.filter(w=>w.kind==='game'&&!w.deleted).map(w=>[w.id,w]));
  const events=visibleEvents().filter(e=>works.has(e.workId)).sort((a,b)=>b.date.localeCompare(a.date));
- const cards=events.map(e=>`<article class="game-moment"><header><button type="button" data-event="${esc(e.id)}">${esc(e.title)}</button><span class="muted">${esc(eventDateLabel(e))} · ${e.state==='plan'?'想玩':peopleText(e.participants)}</span></header>${e.note?`<p>${esc(e.note)}</p>`:''}${gameMomentImages(gameImagesForEvent(works.get(e.workId),e,events),e)}</article>`);
+ const cards=events.map(e=>`<article class="game-moment" data-detail-event="${esc(e.id)}"><header><button type="button" data-event="${esc(e.id)}">${esc(e.title)}</button><span class="muted">${esc(eventDateLabel(e))} · ${e.state==='plan'?'想玩':peopleText(e.participants)}</span></header>${e.note?`<p>${esc(e.note)}</p>`:''}${gameMomentImages(gameImagesForEvent(works.get(e.workId),e,events),e)}<div class="moment-grades">${momentGrades(e)}</div>${inlineDayEditor(e,true)}</article>`);
  const panel=libraryPanel('game',false);
- panel.innerHTML=`<div class="movie-panel-list game-moments">${cards.join('')||'<div class="empty-state"><h3>下一局，一起玩什么？</h3><button class="secondary" data-quick-kind="game">＋ 记录游戏瞬间</button></div>'}<div class="summary"><span>计数 ${events.length}</span></div></div>`;
+ panel.innerHTML=`<div class="movie-panel-list game-moments">${cards.join('')||'<div class="empty-state"><h3>下一局，一起玩什么？</h3><button class="secondary" data-quick-kind="game">＋ 记录游戏瞬间</button></div>'}<div class="summary"><span>计数 ${events.length}</span>${[...works.values()].filter(w=>events.some(e=>e.workId===w.id)).map(w=>`<span>${esc(w.title)} <span data-game-average="${esc(w.id)}">${gameAverage(events,w.id)}</span></span>`).join('')}</div></div>`;
 }
 function renderLibrary(){if(page==='game')return renderGameMoments();const entries=libraryItems(),all=state.works.filter(w=>w.kind===page&&!w.deleted);selected=new Set([...selected].filter(id=>entries.some(w=>w.id===id)));const col=columns.filter(c=>!hiddenColumns.has(c[0])&&(page==='movie'||!['language','type'].includes(c[0])));const filterSource=state.works.filter(w=>w.kind===page&&!!w.deleted===showTrash);const genres=[...new Set(filterSource.map(w=>w.genre).filter(Boolean))];
  const movie=page==='movie';
