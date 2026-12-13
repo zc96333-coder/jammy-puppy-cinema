@@ -49,6 +49,14 @@ dialog{border:1px solid #e4e4df;border-radius:10px;padding:0;max-width:650px;wid
 .detail-reviews strong,.detail-reviews a{font-size:20px;font-weight:500;color:#334a6a}
 .detail-reviews p,.detail-note{font-size:14px;line-height:1.7;white-space:pre-wrap;overflow-wrap:anywhere;margin-top:8px}
 .detail-note{margin-top:20px}
+.detail-review-edit .review-inline-form{display:flex;flex-direction:column;gap:10px;margin-top:2px}
+.detail-review-edit .review-inline-form label{display:block;color:#8b97a8;font-size:12px}
+.detail-review-edit .review-inline-form input[type=number]{display:inline-block;width:92px;margin-left:8px;padding:6px 10px;border:1px solid #cbd6e5;border-radius:10px;background:#fff;color:#334a6a;font-size:20px;font-weight:500;line-height:1.2}
+.detail-review-edit .review-inline-form input[type=number]:focus{border-color:#7199d4;outline:2px solid #dce9fb}
+.detail-review-edit .review-score-unit{margin-left:6px;color:#8b97a8;font-size:13px}
+.detail-review-edit .review-inline-form textarea{display:block;width:100%;margin-top:6px;padding:10px 12px;border:1px solid #e9edf3;border-radius:12px;background:#fcfdff;color:#344258;font-size:14px;line-height:1.6;resize:vertical}
+.detail-review-edit .review-inline-form button{align-self:flex-start}
+.detail-review-edit .form-error{margin:0;font-size:12px;color:#c0392b}
 @media(max-width:767px){.detail-facts{margin-left:0;width:100%}.detail-reviews{gap:20px}.event-detail-space{margin-top:12px}}
 .quick-category-grid{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;margin:24px 0 12px}
 .quick-category-grid button{display:flex;flex-direction:column;align-items:center;gap:14px;padding:22px 10px;border:1px solid #e9edf2;border-radius:12px;font-size:14px;transition:background .2s,transform .2s}
@@ -410,6 +418,16 @@ dialog{border:1px solid #e4e4df;border-radius:10px;padding:0;max-width:650px;wid
 .composer-panel .form-error{margin:10px 0}
 .composer-panel .composer-step>button:not(.dark-button){color:#7c8da6}
 @media(max-width:600px){.composer-panel{padding:20px 16px}.composer-panel .quick-category-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+/* 确认页用满整行：左侧摘要，右侧感想，避免卡片右侧留白；只在这一步加宽，宽度变化平滑过渡 */
+.composer-panel:not([data-console]){transition:max-width .38s cubic-bezier(.16,1,.3,1)}
+.composer-panel:not([data-console])[data-phase='2']{max-width:min(1120px,100%)}
+@media(prefers-reduced-motion:reduce){.composer-panel:not([data-console]){transition:none}}
+.composer-confirm{display:grid;grid-template-columns:minmax(0,.85fr) minmax(0,1.35fr);column-gap:32px;row-gap:18px;align-items:start;margin-bottom:6px}
+.composer-confirm-main{min-width:0}
+.composer-note{display:flex;flex-direction:column;gap:8px;min-width:0;margin:0}
+.composer-note>span{display:block;font-size:12px;color:#8c98a8}
+.composer-note textarea{width:100%;min-height:132px;margin:0;resize:vertical;background:var(--schedule-field);border-color:#e2e7ee}
+@media(max-width:860px){.composer-confirm{grid-template-columns:minmax(0,1fr)}}
 .composer-panel{position:relative;overflow:hidden}
 .composer-deck{position:relative;height:240px;--deck-spread:34px;isolation:isolate;margin:12px 0 8px}
 .composer-deck:hover,.composer-deck:focus-within{--deck-spread:clamp(64px,15vw,110px)}

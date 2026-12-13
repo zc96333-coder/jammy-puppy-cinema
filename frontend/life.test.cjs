@@ -102,6 +102,7 @@ test('inline evaluation saves to shared work and immediately appears in library'
 test('clicking the same day again releases its pin and restores plans',t=>{const h=harness(t);h.run('renderSchedule()');h.context.hoverNode={getBoundingClientRect(){return {left:300,top:350,width:36,bottom:386};}};h.context.window.innerWidth=1000;h.run("toggleDayPin('2026-10-05',hoverNode)");assert.equal(h.run('pinnedDay'),'2026-10-05');h.run("toggleDayPin('2026-10-05',hoverNode)");assert.equal(h.run('pinnedDay'),null);assert.equal(h.nodes.get('#event-detail-row').hidden,true);assert.equal(h.nodes.get('#schedule-plans').hidden,false);});
 test('dasharray experiment is confined to the pinned node with reduced-motion support',t=>{const h=harness(t);h.run("pinnedDay='2026-10-05';renderSchedule()");assert.match(h.main(),/day-group is-done is-pinned/);assert.match(h.main(),/class="pin-orbit"/);const css=fs.readFileSync(__dirname+'/life.css','utf8');assert.match(css,/stroke-dasharray:3 6/);assert.match(css,/stroke-dashoffset:-54/);assert.match(css,/prefers-reduced-motion:reduce[^}]+animation:none/);});
 test('movie detail keeps only title and independent reviews, with own-account editing',t=>{const h=harness(t);h.run("pinDay('2026-10-05');selectDayRecord('seed-7-0')");const html=h.nodes.get('#activity-'+h.run('selectedDetailId')+' .activity-body').innerHTML;assert.match(html,/aria-label="电影名"/);assert.match(html,/class="detail-label">puppy<\/span>/);assert.match(html,/>jammy<\/span>/);assert.doesNotMatch(html,/未评分|暂无感受|修改这次日程|name="date"|name="participants"|name="state"|detail-original/);assert.match(html,/movie-meta/);assert.equal((html.match(/data-inline-review=/g)||[]).length,1);});
+test('game day detail edits rating and feelings in the review area without a second form below',t=>{const h=harness(t);const event=h.service.createEvent({kind:'game',workTitle:'测试游戏',date:'2026-10-05',state:'done',participants:3},'puppy');h.context.updated=h.service.snapshot('puppy');h.context.eventId=event.id;h.run("state=updated;pinDay('2026-10-05');selectDayRecord(eventId)");const html=h.nodes.get('#activity-'+h.run('selectedDetailId')+' .activity-body').innerHTML;assert.match(html,/class="detail-reviews"[^]*class="detail-review-edit"[^]*class="review-inline-form"[^]*name="score"[^]*name="note"/);assert.equal((html.match(/data-inline-review=/g)||[]).length,1);assert.match(html,new RegExp('data-review-event="'+event.id+'"'));assert.match(html,/保存评价/);assert.match(html,/修改这次日程/);assert.doesNotMatch(html,/修改 puppy 的评分与感受/);assert.match(html,/jammy 的评分与感受[^]*未评分/);});
 test('inline rename updates the library and every linked timeline name without changing dates',async t=>{const h=harness(t),work=h.service.snapshot('puppy').works.find(w=>w.id==='film-9'),before=h.service.snapshot('puppy').events.filter(e=>e.workId===work.id).map(e=>e.date);h.context.FormData=class{constructor(form){this.values=form.values;}[Symbol.iterator](){return this.values[Symbol.iterator]();}};h.context.mockApi=async(path,method,body)=>path==='/api/state'?h.service.snapshot('puppy'):h.service.updateWork(path.split('/').at(-1),body);h.context.inlineForm={dataset:{inlineWork:work.id,version:work.version},values:[['title','饮食男女（重看）']],querySelector(){return {disabled:false,textContent:''};}};h.run("api=mockApi;pinnedDay='2026-10-07'");await h.run('saveInlineDay(inlineForm)');assert.equal(h.run("visibleEvents().filter(e=>e.workId==='film-9').every(e=>e.title==='饮食男女（重看）')"),true);assert.deepEqual(h.service.snapshot('puppy').events.filter(e=>e.workId===work.id).map(e=>e.date),before);h.run("page='movie';renderLibrary()");assert.match(h.main(),/饮食男女（重看）/);});
 test('movie review blanks remain empty, zero remains a rating, metadata stays in its footer',t=>{const h=harness(t);let html=h.run("simpleMovieDetail(state.works.find(w=>w.id==='film-9'))");assert.doesNotMatch(html,/未评分|暂无感受|的评分与感受/);assert.match(html,/<output><\/output>/);assert.match(html,/movie-meta[^]*1994[^]*导演 李安[^]*豆瓣 ↗/);assert.doesNotMatch(html,/豆瓣评分|豆瓣 9\.2/);const work=h.service.snapshot('puppy').works.find(w=>w.id==='film-9');h.service.review(work.id,{score:0,note:'零分是有效评分'},'jammy');h.context.updated=h.service.snapshot('puppy');h.run('state=updated');html=h.run("simpleMovieDetail(state.works.find(w=>w.id==='film-9'))");assert.match(html,/<output>0.0<\/output>/);assert.match(html,/零分是有效评分/);});
 test('own movie rating is an editable input before pinning and metadata sits beside the title',t=>{const h=harness(t);h.run('pinnedDay=null');const html=h.run("simpleMovieDetail(state.works.find(w=>w.id==='film-9'))");assert.match(html,/movie-header[^]*movie-meta[^]*movie-person-reviews/);assert.match(html,/data-inline-review="film-9"[^]*name="score"[^]*aria-label="puppy 分数"/);assert.doesNotMatch(html,/name="score"[^>]*readonly|name="score"[^>]*disabled/);assert.match(html,/type="range" min="0" max="10" step="0.1"/);});
@@ -272,6 +273,56 @@ test('composer existing work selection reaches confirmation without duplicating 
  await h.run("LifeComposer.click({dataset:{composer:'work',value:'film-7'}})");
  assert.equal(h.run('LifeComposer.getDraft().step'),'confirm');const data=h.run('LifeComposer.payload()');assert.equal(data.workId,'film-7');assert.equal(data.state,'plan');assert.equal(data.participants,3);assert.equal(data.workTitle,undefined);
  await h.run("LifeComposer.click({dataset:{composer:'back',value:'work'}})");assert.equal(h.run('LifeComposer.getDraft().values.workId'),'film-7');
+});
+test('composer confirmation offers a shared note field that fills the empty right side',async t=>{
+ const h=harness(t),panel=()=>h.nodes.get('#schedule-plans').innerHTML;
+ h.run('renderSchedule();LifeComposer.start()');await h.run("LifeComposer.click({dataset:{composer:'kind',value:'movie'}})");
+ await h.run("LifeComposer.click({dataset:{composer:'work',value:'film-7'}})");await h.run("LifeComposer.click({dataset:{composer:'state',value:'plan'}})");
+ assert.equal(h.run('LifeComposer.getDraft().step'),'confirm');
+ assert.match(panel(),/class="composer-confirm"/);assert.match(panel(),/class="composer-note"/);assert.match(panel(),/name="note" rows="4" maxlength="2000"/);assert.match(panel(),/写点感想/);
+ assert.equal(h.run('LifeComposer.payload().note'),'');
+ h.run("LifeComposer.getDraft().values.note=' 记住了那句台词 '");
+ assert.equal(h.run('LifeComposer.payload().note'),'','影视类的感想改由评价承载，不再写进日程备注');
+ h.run("LifeComposer.getDraft().values.note='记住了那句台词';LifeComposer.render(document.querySelector('#schedule-plans'),true)");assert.match(panel(),/>记住了那句台词</);
+ const css=fs.readFileSync(__dirname+'/life.css','utf8');assert.match(css,/\.composer-confirm\{display:grid/);assert.match(css,/\.composer-panel:not\(\[data-console\]\)\[data-phase='2'\]\{max-width:min\(1120px,100%\)\}/);
+ await h.run("LifeComposer.click({dataset:{composer:'back',value:'category'}})");await h.run("LifeComposer.click({dataset:{composer:'kind',value:'punishment'}})");await h.run("LifeComposer.click({dataset:{composer:'grant'}})");
+ assert.equal(h.run('LifeComposer.getDraft().step'),'confirm');assert.doesNotMatch(panel(),/name="note"/);
+});
+test('composer saves the written note together with the event',async t=>{
+ const h=harness(t);h.run('renderSchedule();LifeComposer.start()');await h.run("LifeComposer.click({dataset:{composer:'kind',value:'other'}})");
+ h.run("LifeComposer.getDraft().values.title='一起跑步';LifeComposer.getDraft().values.note=' 今天风很大，但还是跑完了 '");
+ await h.run("LifeComposer.click({dataset:{composer:'back',value:'confirm'}})");
+ h.context.mockApi=async(path,method,body)=>path==='/api/state'?h.service.snapshot('puppy'):h.service.createEvent(body,'puppy');h.run('api=mockApi');
+ const fieldset={disabled:false},error={textContent:''};h.context.composerForm={querySelector:q=>q==='fieldset'?fieldset:error};
+ await h.run('LifeComposer.save(composerForm)');
+ const saved=h.service.snapshot('puppy').events.find(e=>e.title==='一起跑步');
+ assert.equal(saved.note,'今天风很大，但还是跑完了');assert.equal(saved.state,'plan');assert.equal(saved.participants,3);
+});
+test('composer moves a work-backed note into that event\'s review instead of a separate block',async t=>{
+ const h=harness(t),calls=[],game=h.service.createWork({kind:'game',title:'测试游戏'},'puppy');
+ h.context.updated=h.service.snapshot('puppy');h.run('state=updated;renderSchedule();LifeComposer.start()');
+ await h.run("LifeComposer.click({dataset:{composer:'kind',value:'game'}})");
+ h.run("LifeComposer.getDraft().values.workId='"+game.id+"';LifeComposer.getDraft().values.note=' 这一局很爽 '");
+ assert.equal(h.run('LifeComposer.payload().note'),'');
+ await h.run("LifeComposer.click({dataset:{composer:'back',value:'confirm'}})");
+ h.context.mockApi=async(path,method,body)=>{
+  calls.push([path,method,body]);
+  if(path==='/api/state')return h.service.snapshot('puppy');
+  if(path.startsWith('/api/reviews/'))return h.service.review(path.split('/').at(-1),body,'puppy');
+  return h.service.createEvent(body,'puppy');
+ };h.run('api=mockApi');
+ const fieldset={disabled:false},error={textContent:''};h.context.composerForm={querySelector:q=>q==='fieldset'?fieldset:error};
+ await h.run('LifeComposer.save(composerForm)');
+ const post=calls.find(([p,m])=>m==='POST'&&p==='/api/events');
+ assert.ok(post,'应当先创建日程: '+JSON.stringify(calls.map(c=>c[0]+' '+c[1])));
+ assert.equal(post[2].note,'','POST='+JSON.stringify(post[2]));
+ const patch=calls.find(([p,m])=>m==='PATCH'&&p.startsWith('/api/reviews/'));
+ assert.ok(patch,'应当把感想写进这次日程的评价');assert.equal(patch[1],'PATCH');
+ assert.equal(patch[2].note,'这一局很爽');assert.equal(patch[2].score,null);assert.equal(patch[2].submitted,false);
+ assert.ok(patch[2].eventId,'评价要绑定到这次日程');
+ h.context.pinnedDay='2026-12-13';
+ const detail=h.run("eventDetailHTML(state.events.find(e=>e.id==='"+patch[2].eventId+"'))");
+ assert.doesNotMatch(detail,/这次的感想/);
 });
 test('composer drafts survive switching tabs, rerender and changed date shortcuts',async t=>{
  const h=harness(t);h.run("renderSchedule();LifeComposer.start('2026-10-22')");await h.run("LifeComposer.click({dataset:{composer:'kind',value:'game'}})");

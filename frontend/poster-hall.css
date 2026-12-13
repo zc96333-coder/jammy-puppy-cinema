@@ -626,9 +626,6 @@ body{background:#f6f6f7;color:#1a1a1c}
 .page-heading .symbol svg{width:1em;height:1em;stroke-width:1.75}
 .avatar img{width:100%;height:100%;object-fit:cover;border-radius:50%}
 #avatar-file[hidden]{display:none}
-#day-note-open{position:absolute;left:0;top:0;width:42px;height:42px;padding:10px;color:#586884;background:#f3f5f9;border-radius:14px}
-#day-note-open:hover{background:#e7edf7;color:#365c99}
-#day-note-open svg{width:21px;height:21px}
 .visual-schedule .visual-scroll{container-type:inline-size}
 .visual-track:has(.past-note){--note-room:24px}
 .visual-track:has(.today-notes){--note-room:74px}
@@ -661,11 +658,6 @@ body{background:#f6f6f7;color:#1a1a1c}
  .today-note .avatar{width:22px;height:22px}
  .today-notes{gap:5px}
 }
-@media(max-width:375px){
- .visual-schedule .visual-toolbar{padding-left:42px}
- .visual-schedule .visual-toolbar .visual-controls{gap:0}
- .visual-schedule .visual-toolbar .visual-controls .icon-control{width:34px}
-}
 @media(prefers-reduced-motion:no-preference){
  .past-note,.today-note,#day-note-open{transition:translate .18s var(--press),background-color .18s}
  .past-note:hover,.today-note:hover{translate:0 -2px}
@@ -692,11 +684,15 @@ body{background:#f6f6f7;color:#1a1a1c}
  .visual-track:has(.today-notes){--note-room:114px}
  .visual-track:has(.today-notes):has(.past-note){--note-room:148px}
 }
+/* 留言按钮并入右侧图标组后，窄屏上日期改左对齐，避免和三个图标挤在一起 */
+@media(max-width:600px){
+ .visual-schedule .visual-toolbar{justify-content:space-between;gap:8px;padding-inline:0}
+ .visual-schedule .visual-toolbar .current-date{position:static;left:auto;transform:none;margin:0;gap:4px}
+ .visual-schedule .visual-toolbar .visual-controls{gap:0;width:auto}
+ .visual-schedule .visual-toolbar .visual-controls .icon-control{width:36px;height:36px}
+}
 @media(max-width:375px){
- .visual-schedule .visual-toolbar{padding-inline:0;gap:0;flex-wrap:nowrap}
- .visual-schedule .visual-toolbar .current-date{position:absolute;left:50%;transform:translateX(-50%);margin:0;gap:4px}
  .visual-schedule .visual-toolbar .current-date strong{font-size:24px}
- .visual-schedule .visual-toolbar .visual-controls .icon-control{width:32px}
 }
 @media(max-width:330px){.visual-schedule .visual-toolbar .current-date small{display:none}}
 
