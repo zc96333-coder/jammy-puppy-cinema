@@ -22,10 +22,11 @@ const LifeComposer=(()=>{
   document.querySelector('#schedule-plans')?.scrollIntoView?.({behavior:reducedMotion()?'auto':'smooth',block:'nearest'});
  }
  const button=(action,label,value='')=>'<button type="button" data-composer="'+action+'" data-value="'+esc(value)+'">'+label+'</button>';
- // 确认页右侧的感想与日程共用 note 字段：保存后仍可在「修改这次日程」里继续改。
- // 惩罚类记录的 note 由机会/要求原因占用，所以不出现这一栏。
+ const scoreField=()=>['movie','book','game'].includes(draft.kind)
+  ?'<label class="composer-rating">我的评分 <span><input type="number" name="reviewScore" aria-label="我的评分" inputmode="decimal" min="0" max="10" step="0.1" placeholder="—" value="'+esc(draft.values.reviewScore??'')+'"> / 10</span></label>':'';
  const noteField=()=>!draft||draft.kind==='punishment'?'':'<label class="composer-note"><span>写点感想</span><textarea name="note" rows="4" maxlength="2000">'+esc(draft.values.note||'')+'</textarea></label>';
  const entryStep=kind=>kind==='punishment'?'punishment-action':['movie','other'].includes(kind)?'name':'work';
+ const futurePlan=()=>draft.kind!=='punishment'&&(draft.values.date?draft.values.date>today():draft.values.dateIntent==='future');
  const timingLabel=()=>draft.values.date|| (draft.values.dateIntent==='future'?'未来':'暂不确定');
  const categoryHTML=()=>'<h3>做什么？</h3><div class="composer-deck" role="group" aria-label="选择一种活动">'+['movie','book','game','other','punishment'].map((k,i)=>'<button type="button" class="composer-deck-card" data-composer="kind" data-value="'+k+'" aria-pressed="'+(draft?.kind===k)+'" style="--card-index:'+(i-2)+';--card-rank:'+i+';--card-color:'+colors[k]+'"><span class="deck-corner" aria-hidden="true">'+eventArtwork({kind:k})+'</span><span class="deck-icon" aria-hidden="true">'+eventArtwork({kind:k})+'</span><span class="deck-label">'+labels[k]+'</span><span class="deck-number" aria-hidden="true">0'+(i+1)+'</span></button>').join('')+'</div>';
  function pane(step,html){return '<section class="composer-step" data-composer-step="'+step+'" '+(draft.step===step?'':'hidden')+'>'+html+'</section>';}
@@ -47,11 +48,12 @@ const LifeComposer=(()=>{
    content+=pane('punishment-action','<h3>惩罚</h3><div class="composer-choices">'+button('grant','获得一次机会')+'<button type="button" data-composer="demand" '+(balance(person)?'':'disabled')+'>提出要求 · 剩 '+balance(person)+' 次</button></div>'+button('back','‹ 返回','category'));
    content+=pane('owner','<h3>谁获得？</h3><div class="composer-choices">'+button('owner','puppy','puppy')+button('owner','jammy','jammy')+'</div><input name="owner" type="hidden" value="'+esc(v.owner||person)+'">'+button('back','‹ 返回','confirm'));
    content+=pane('count','<h3>几次？</h3><input name="count" type="number" min="1" max="20" step="1" value="'+esc(v.count||'1')+'">'+button('back','确定','confirm'));
-    if(!terminal())content+=pane('confirm','<h3>确认一下</h3><div class="composer-confirm"><div class="composer-confirm-main"><div id="composer-summary"></div>'+quickAttachment(kind)+'</div>'+noteField()+'</div><p class="form-error" role="alert"></p><div class="composer-actions">'+button('back','‹ 返回',entryStep(kind))+'<button type="submit" class="dark-button">保存</button></div>');
+    if(!terminal())content+=pane('confirm',(kind==='punishment'?'<h3>确认一下</h3>':'')+'<div class="composer-confirm"><div class="composer-confirm-main"><div id="composer-summary"></div>'+quickAttachment(kind)+'</div><div class="composer-review">'+scoreField()+noteField()+'</div></div><p class="form-error" role="alert"></p><div class="composer-actions">'+button('back','‹ 返回',entryStep(kind))+'<button type="submit" class="dark-button">保存</button></div>');
    content+='<input id="work-select" name="workId" type="hidden" value="'+esc(v.workId||'')+'">';
   }
   const consoleUI=terminal(),form='<form id="quick-form" data-composer-form><fieldset>'+content+'</fieldset></form>';
-  panel.innerHTML=tabsHTML()+'<div class="composer-panel" '+(consoleUI?'data-console="true" ':'')+'role="tabpanel" aria-label="还想做什么">'+(consoleUI?consoleUI.channelsHTML(draft.step==='category'?null:kind,labels,eventArtwork):(kind?'<button type="button" class="composer-kind" data-composer="back" data-value="category" aria-label="更换活动类别">'+eventArtwork({kind})+'<span>'+labels[kind]+'</span></button>':''))+'<div class="composer-progress" aria-hidden="true"><i></i><i></i><i></i></div>'+(consoleUI?'<div class="console-workspace">'+form+'</div>':form)+'</div>';
+  const navigation=consoleUI?tabsHTML():'<button type="button" class="composer-return" data-composer="plans"><span aria-hidden="true">‹</span> 返回</button>';
+  panel.innerHTML=navigation+'<div class="composer-panel" '+(consoleUI?'data-console="true" role="tabpanel"':'role="region"')+' aria-label="还想做什么">'+(consoleUI?consoleUI.channelsHTML(draft.step==='category'?null:kind,labels,eventArtwork):(kind?'<button type="button" class="composer-kind" data-composer="back" data-value="category" aria-label="更换活动类别">'+eventArtwork({kind})+'<span>'+labels[kind]+'</span></button>':''))+'<div class="composer-progress" aria-hidden="true"><i></i><i></i><i></i></div>'+(consoleUI?'<div class="console-workspace">'+form+'</div>':form)+'</div>';
   const container=panel.querySelector?.('.composer-panel');if(container){container.dataset.phase=draft.step==='category'?'0':draft.step==='confirm'?'2':'1';container.style?.setProperty('--card-color',colors[kind]||'#8fa4c1');}
   if(draft.files?.length){
    const input=panel.querySelector('#quick-game-images,#quick-poster');
@@ -73,7 +75,7 @@ const LifeComposer=(()=>{
   if(step==='category')resetDeck();
   capture();draft.step=step;
   document.querySelectorAll('[data-composer-step]').forEach(el=>el.hidden=el.dataset.composerStep!==step);
-  if(draft.kind==='movie'&&step===(terminal()?'date':'confirm')){
+  if(draft.kind==='movie'&&terminal()&&step==='date'){
    const v=draft.values,work=state.works.find(w=>w.id===v.workId);
    const target=document.querySelector('[data-composer-step="'+step+'"]');
    if(target?.querySelector){
@@ -85,8 +87,18 @@ const LifeComposer=(()=>{
   }
   if(step==='confirm'){
    const v=draft.values,w=state.works.find(w=>w.id===v.workId),title=w?.title||v.workTitle||v.title||'';
-   let summary='<strong class="composer-title">'+esc(draft.kind==='punishment'?(draft.action==='grant'?'获得机会':title):title)+'</strong><div class="composer-defaults">' +button('back',esc(timingLabel()),'date');
+   const planned=futurePlan();
+   const review=document.querySelector('.composer-confirm .composer-review');
+   if(review){
+    review.hidden=planned;
+    review.querySelectorAll?.('input,textarea').forEach(input=>input.disabled=planned);
+   }
+   const series=draft.kind==='movie'&&isSeries(w?.type||v.type);
+   if(!series)delete v.episode;
+   const episode=series?episodeField(v.episode??nextEpisode(w?.id)):'';
+   let summary='<strong class="composer-title">'+esc(draft.kind==='punishment'?(draft.action==='grant'?'获得机会':title):title)+'</strong><div class="composer-defaults">'+episode+button('back',esc(timingLabel()),'date');
    if(draft.kind==='punishment'){summary+=draft.action==='grant'?button('back',esc(v.owner)+' → '+(v.owner==='puppy'?'jammy':'puppy'),'owner')+button('back',esc(v.count)+' 次','count'):'<span>'+esc(person)+' → '+(person==='puppy'?'jammy':'puppy')+'</span>';}
+   else if(planned)summary+='<span class="future-plan-label">想做</span>';
    else summary+=button('back',draft.state==='plan'?'想做':'做了','state');
    summary+='</div>';if(['movie','book'].includes(draft.kind)&&!v.workId)summary+='<div class="composer-meta-summary">'+esc([v.year,v.director,draft.link?'已关联豆瓣':''].filter(Boolean).join(' · '))+'</div>'+button('back','补充资料','metadata');
    document.querySelector('#composer-summary').innerHTML=summary;
@@ -163,6 +175,12 @@ const LifeComposer=(()=>{
    if(action==='date-save')valid=!!document.querySelector('#quick-date')?.value;
    if(valid&&action!=='date-save'&&!action.startsWith('date-')&&!(action==='date-intent'&&draft?.kind==='punishment'&&draft?.action==='grant'))return terminal().transition(()=>click(b,true));
   }
+  if(action==='resume'){
+   if(!draft||!document.querySelector('#schedule-plans .composer-panel'))return start();
+   tab='create';
+   hideEventHover(true);
+   return;
+  }
   if(action==='create')return start();
   if(action==='plans'){cancelPick();capture();searchAbort?.abort();searchSequence++;tab='plans';hideEventHover(true);return renderSchedulePlans();}
   if(choosing)return;
@@ -210,13 +228,18 @@ const LifeComposer=(()=>{
   const v=draft.values;if(draft.kind==='punishment')return draft.action==='grant'?{owner:v.owner,count:Number(v.count),date:v.date}:{title:v.title,date:v.date,dateIntent:v.date?'dated':v.dateIntent||'unsure',requestId:draft.requestId};
   // 有作品的记录（影视/图书/游戏）把感想写进这个人对这次日程的评价里，
   // 详情页顶部就是「评分与感受」，不再另起一块「这次的感想」；日常类没有评价栏，仍记在日程上。
-  const data={kind:draft.kind,date:v.date,dateIntent:v.date?'dated':v.dateIntent||'unsure',participants:3,state:draft.state,note:draft.kind==='other'?(v.note||'').trim():''};
+  const planned=futurePlan();
+  const data={kind:draft.kind,date:v.date,dateIntent:v.date?'dated':v.dateIntent||'unsure',participants:3,state:planned?'plan':draft.state,note:!planned&&draft.kind==='other'?(v.note||'').trim():''};
+  if(!planned&&draft.kind!=='other'&&v.reviewScore!=null&&v.reviewScore!=='')data.reviewScore=v.reviewScore;
+  if(!planned&&draft.kind!=='other'&&v.note?.trim())data.reviewNote=v.note.trim();
   if(draft.kind==='movie'&&v.episode)data.episode=Number(v.episode);
   if(v.workId)data.workId=v.workId;else if(draft.kind==='other')data.title=v.title;else{data.workTitle=v.workTitle;for(const key of ['en','year','director','genre','language','country','type'])data[key]=v[key];if(draft.link)data.douban={id:draft.link.id,rating:draft.link.rating??null,checkedAt:draft.link.checkedAt||'',ratingNote:draft.link.notice||'豆瓣资料快照，非实时'};if(draft.source?.nameSourceUrl)data.nameSourceUrl=draft.source.nameSourceUrl;}return data;
  }
  async function save(form){
   if(!draft||draft.saving||busy)return;
   if(terminal()?draft.step!=='date'||!draft.timingChosen:draft.step!=='confirm')return;capture();
+  const score=form.elements?.reviewScore;
+  if(!futurePlan()&&score&&!score.reportValidity())return;
   const episode=form.elements?.episode;
   if(episode&&!episode.reportValidity())return;
   const needsName=!(draft.values.workId||draft.kind==='punishment'&&draft.action==='grant');
@@ -229,13 +252,6 @@ const LifeComposer=(()=>{
     ?await saveQuickWithImages(form,data,files,true)
     :await mutate(path,'POST',data,false);
    if(saved){
-    const note=(current.values.note||'').trim();
-    if(note&&saved.workId&&current.kind!=='other'){
-     try{
-      await api('/api/reviews/'+saved.workId,'PATCH',{eventId:saved.id,note,score:null,submitted:false});
-      await refresh(false);
-     }catch(error){toast('感想没存上：'+error.message);}
-    }
     if(terminal()?.transition)await terminal().transition(()=>{});
     const panel=isOpen()?document.querySelector('.composer-panel'):null;
     if(!terminal()&&panel?.animate&&!reducedMotion()){const fold=panel.animate([{opacity:1,scale:'1',translate:'0 0'},{opacity:0,scale:'.96',translate:'0 18px'}],{duration:280,easing:'cubic-bezier(.4,0,.2,1)',fill:'forwards'});try{await fold.finished;}catch{}}

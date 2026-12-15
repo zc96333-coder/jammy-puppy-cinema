@@ -177,3 +177,31 @@ test('session reviews stay independent across dates, duplicate days, owners and 
   assert.equal(read(c.id).jammy.hidden,true);
  }
 });
+test('new session and personal note roll back together on a review write error',t=>{
+ const {repo,s}=setup(t);
+ const put=repo.put.bind(repo);
+ repo.put=(bucket,...args)=>{
+  if(bucket==='eventReviews')throw Error('write failed');
+  return put(bucket,...args);
+ };
+ const input={kind:'book',workTitle:'rollback',state:'done',date:'2026-12-14',reviewNote:'session note'};
+ assert.throws(()=>s.createEvent(input,'jammy'),/write failed/);
+ assert.ok(!repo.list('events').some(e=>e.title===input.workTitle));
+ assert.ok(!repo.list('works').some(w=>w.title===input.workTitle));
+ repo.put=put;
+ const saved=s.createEvent(input,'jammy');
+ const reviews=s.snapshot('jammy').events.find(e=>e.id===saved.id).reviews;
+ assert.equal(reviews.jammy.note,input.reviewNote);
+ assert.equal(reviews.puppy.note,'');
+});
+test('confirmation ratings allow score only, zero and decimals for the current session',t=>{
+ const {s}=setup(t);
+ for(const [kind,score] of [['movie','8.5'],['book','0'],['game','10']]){
+  const input={kind,workTitle:'score '+kind,date:'2026-12-15',state:'done',reviewScore:score};
+  const event=s.createEvent(input,'puppy');
+  const reviews=s.snapshot('puppy').events.find(e=>e.id===event.id).reviews;
+  assert.equal(reviews.puppy.score,Number(score));
+  assert.equal(reviews.jammy.score,null);
+  assert.throws(()=>s.createEvent({...input,reviewScore:'10.1'},'puppy'),/评分/);
+ }
+});

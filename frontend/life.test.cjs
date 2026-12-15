@@ -97,6 +97,20 @@ test('month bands span each month and track height reserves scaled label space',
 test('date hit targets are centered and bounded, with shared node and number hover feedback',t=>{const h=harness(t);h.run('renderSchedule()');assert.match(h.main(),/width:min\(var\(--time-scale\), 44px\)/);const css=fs.readFileSync(__dirname+'/life.css','utf8');assert.match(css,/\.axis-date\{top:calc\(var\(--axis-y\) - 14px \* var\(--visual-zoom\)\);height:calc\(52px \* var\(--visual-zoom\)\)/);assert.match(css,/\.axis-date:hover \.axis-numeral[^}]*scale\(1\.5\)/);assert.match(css,/\.axis-date:hover \.axis-tick[^}]*transform:scale\(1\.8\)/);});
 test('one day lists all categories below and opens one record',t=>{const h=harness(t);h.service.createEvent({kind:'other',title:'第三件事',date:'2026-10-05',state:'done',participants:3},'puppy');h.context.updated=h.service.snapshot('puppy');h.run("state=updated;visualFocus='2026-10-05';visualScale=120;renderSchedule()");const html=h.main();assert.equal((html.match(/data-day-group="2026-10-05"/g)||[]).length,1);assert.match(html,/class="day-count">3<\/span>/);assert.doesNotMatch(html,/101px \* var\(--visual-zoom\)|147px \* var\(--visual-zoom\)/);h.run("pinDay('2026-10-05')");const row=h.nodes.get('#event-detail-row');const detail=row.innerHTML;assert.equal((detail.match(/data-day-record=/g)||[]).length,3);for(const title of ['登堂入室','分手的决心','第三件事'])assert.ok(detail.includes(title));assert.doesNotMatch(detail,/<form|data-detail-event/);h.run("selectDayRecord(visibleEvents().find(e=>e.title==='第三件事').id)");assert.match(h.nodes.get('#activity-'+h.run('selectedDetailId')+' .activity-body').innerHTML,/第三件事/);assert.doesNotMatch(h.nodes.get('#activity-'+h.run('selectedDetailId')+' .activity-body').innerHTML,/登堂入室|分手的决心/);assert.equal(row.innerHTML,detail);});
 test('idle lower region shows pending plans, selection replaces them and closing restores them',t=>{const h=harness(t);h.service.createEvent({kind:'other',title:'明天散步',date:'2026-10-14',state:'plan',participants:3},'puppy');h.service.createEvent({kind:'other',title:'没确认的旧计划',date:'2026-10-01',state:'plan',participants:1},'puppy');h.context.updated=h.service.snapshot('puppy');h.run('state=updated;renderSchedule()');const panel=h.nodes.get('#schedule-plans');assert.equal(panel.hidden,false);assert.match(panel.innerHTML,/明天散步/);assert.match(panel.innerHTML,/没确认的旧计划/);assert.doesNotMatch(panel.innerHTML,/戏梦巴黎/);h.context.hoverNode={getBoundingClientRect(){return {left:300,top:350,width:36,bottom:386};}};h.context.window.innerWidth=1000;h.run("pinDay('2026-10-05',hoverNode)");assert.equal(panel.hidden,true);assert.equal(h.nodes.get('#event-detail-row').hidden,false);h.run('hideEventHover(true)');assert.equal(panel.hidden,false);assert.equal(h.nodes.get('#event-detail-row').hidden,true);assert.match(panel.innerHTML,/明天散步/);});
+test('dashboard separates today from plans and deduplicates numbered axis titles',t=>{
+ const h=harness(t),date=h.run('today()');
+ for(const [title,state] of [['当天活动','done'],['未来计划','plan']])h.service.createEvent({kind:'other',title,state,date},'puppy');
+ h.context.updated=h.service.snapshot('puppy');
+ h.run('state=updated;renderSchedule()');
+ const panel=h.nodes.get('#schedule-plans');
+ assert.match(panel.innerHTML,/未来计划[\s\S]*今天已做[\s\S]*当天活动/);
+ assert.match(panel.innerHTML,/data-composer="create"/);
+ const title=h.run("visualScale=36;nodeTitleMarkup([{title:'剧名',workId:'a'},{title:'剧名 · 第8集',workId:'a',episode:8},{title:'游戏'}])");
+ assert.match(title,/>剧名8<.*>游戏</);
+ assert.doesNotMatch(title,/>剧名</);
+ h.run("pinDay('"+date+"');hideEventHover(true)");
+ assert.match(panel.innerHTML,/当天活动/);
+});
 test('clicked day stays pinned on leave and shows activities until explicitly released',t=>{const h=harness(t);h.run('renderSchedule()');h.context.hoverNode={getBoundingClientRect(){return {left:300,top:350,width:36,bottom:386};}};h.context.window.innerWidth=1000;h.run("pinDay('2026-10-05',hoverNode);hideEventHover()");assert.equal(h.run('pinnedDay'),'2026-10-05');const row=h.nodes.get('#event-detail-row');assert.equal(row.hidden,false);assert.match(row.innerHTML,/返回计划/);assert.doesNotMatch(row.innerHTML,/<form/);h.run('hideEventHover(true)');assert.equal(h.run('pinnedDay'),null);assert.equal(row.hidden,true);assert.equal(h.nodes.get('#schedule-plans').hidden,false);});
 test('inline evaluation saves to shared work and immediately appears in library',async t=>{const h=harness(t);const w=h.service.snapshot('puppy').works.find(w=>w.id==='film-7');h.context.FormData=class{constructor(form){this.values=form.values;}[Symbol.iterator](){return this.values[Symbol.iterator]();}};h.context.mockApi=async(path,method,body)=>{if(path==='/api/state')return h.service.snapshot('puppy');return h.service.review(path.split('/').at(-1),body,'puppy');};h.context.inlineForm={dataset:{inlineReview:w.id,version:w.reviews.puppy.version||''},values:[['score','8.7'],['note','这是下方编辑保存的感受']],querySelector(){return {disabled:false,textContent:''};}};h.run("api=mockApi;pinnedDay='2026-10-05'");await h.run('saveInlineDay(inlineForm)');assert.equal(h.service.snapshot('puppy').works.find(x=>x.id===w.id).reviews.puppy.score,8.7);h.run("page='movie';renderLibrary()");assert.match(h.main(),/>8\.7分<\/span><\/button>/);assert.match(h.main(),/这是下方编辑保存的感受/);});
 test('clicking the same day again releases its pin and restores plans',t=>{const h=harness(t);h.run('renderSchedule()');h.context.hoverNode={getBoundingClientRect(){return {left:300,top:350,width:36,bottom:386};}};h.context.window.innerWidth=1000;h.run("toggleDayPin('2026-10-05',hoverNode)");assert.equal(h.run('pinnedDay'),'2026-10-05');h.run("toggleDayPin('2026-10-05',hoverNode)");assert.equal(h.run('pinnedDay'),null);assert.equal(h.nodes.get('#event-detail-row').hidden,true);assert.equal(h.nodes.get('#schedule-plans').hidden,false);});
@@ -243,7 +257,7 @@ test('initial timeline is centered on today and no longer includes the small ran
 test('vertical node titles appear at default zoom, hide at wide zoom and deduplicate names',t=>{
  const h=harness(t);h.run("visualFocus='2026-10-05';visualScale=35.9;renderSchedule()");assert.doesNotMatch(h.main(),/class="node-titles"/);
  h.run('visualScale=36;renderSchedule()');assert.match(h.main(),/class="node-titles"/);
- h.run('visualScale=72;renderSchedule()');assert.equal(h.run("nodeTitleMarkup([{title:'A'},{title:'B'}])"),'');
+ h.run('visualScale=72;renderSchedule()');assert.match(h.run("nodeTitleMarkup([{title:'A'},{title:'B'}])"),/>A<.*>B</);
  const safe=h.run("nodeTitleMarkup([{title:'<电影>'}])");assert.equal((safe.match(/&lt;电影&gt;/g)||[]).length,1);
  const css=fs.readFileSync(__dirname+'/life.css','utf8');assert.match(css,/writing-mode:vertical-rl/);assert.match(css,/text-orientation:upright/);
 });
@@ -258,15 +272,26 @@ test('zoom defers detail changes until settling, avoids morph clones and preserv
 });
 test('punishment node captions are short, deduplicated and do not replace movie names',t=>{
  const h=harness(t);h.run('visualScale=36');const html=h.run("nodeTitleMarkup([{kind:'punishment',title:'puppy 获得一次机会'},{kind:'punishment',title:'jammy 提出了要求'},{kind:'movie',title:'喜宴'}])");
- assert.equal(html,'');assert.match(h.run("nodeTitleMarkup([{kind:'punishment',title:'puppy 获得一次机会'}])"),/惩罚/);
+ assert.match(html,/>惩罚<.*>喜宴</);assert.doesNotMatch(html,/puppy|jammy/);assert.match(h.run("nodeTitleMarkup([{kind:'punishment',title:'puppy 获得一次机会'}])"),/惩罚/);
 });
-test('inline composer starts with exactly five choices, preserves date and blocks timeline hover',t=>{
+test('inline composer starts with exactly five choices, preserves date while switching between timeline events',t=>{
  const h=harness(t);h.run('renderSchedule()');assert.doesNotMatch(h.main(),/visual-add|添加一条日程/);assert.match(h.main(),/data-quick=/);
  assert.match(h.nodes.get('#schedule-plans').innerHTML,/还想做什么/);
  h.run("LifeComposer.start('2026-10-23')");const panel=h.nodes.get('#schedule-plans'),first=panel.innerHTML;
  assert.equal((first.match(/data-composer="kind"/g)||[]).length,5);assert.doesNotMatch(first,/<input/);
  assert.equal(h.run('LifeComposer.getDraft().values.date'),'2026-10-23');assert.equal(h.run('LifeComposer.getDraft().people'),3);assert.equal(h.run('LifeComposer.getDraft().state'),'plan');
- h.context.hoverNode={};h.run("toggleDayPin('2026-10-05',hoverNode);renderSchedulePlans()");assert.equal(panel.innerHTML,first);assert.equal(h.run('pinnedDay'),null);
+ h.run("toggleDayPin('2026-10-05')");
+ assert.equal(panel.hidden,true);
+ assert.equal(panel.innerHTML,first);
+ assert.equal(h.run('pinnedDay'),'2026-10-05');
+ assert.equal(h.run('LifeComposer.isOpen()'),false);
+ h.run("toggleDayPin('2026-10-07')");
+ assert.equal(h.run('pinnedDay'),'2026-10-07');
+ assert.match(h.nodes.get('#event-detail-row').innerHTML,/继续新增/);
+ h.run("LifeComposer.click({dataset:{composer:'resume'}})");
+ assert.equal(h.run('pinnedDay'),null);
+ assert.equal(h.run('LifeComposer.isOpen()'),true);
+ assert.equal(h.run('LifeComposer.getDraft().values.date'),'2026-10-23');
 });
 test('composer existing work selection reaches confirmation without duplicating its metadata',async t=>{
  const h=harness(t);h.run('renderSchedule();LifeComposer.start()');await h.run("LifeComposer.click({dataset:{composer:'kind',value:'movie'}})");
@@ -302,7 +327,7 @@ test('composer moves a work-backed note into that event\'s review instead of a s
  const h=harness(t),calls=[],game=h.service.createWork({kind:'game',title:'测试游戏'},'puppy');
  h.context.updated=h.service.snapshot('puppy');h.run('state=updated;renderSchedule();LifeComposer.start()');
  await h.run("LifeComposer.click({dataset:{composer:'kind',value:'game'}})");
- h.run("LifeComposer.getDraft().values.workId='"+game.id+"';LifeComposer.getDraft().values.note=' 这一局很爽 '");
+ h.run("LifeComposer.getDraft().values.workId='"+game.id+"';LifeComposer.getDraft().values.reviewScore='9.1';LifeComposer.getDraft().values.note=' 这一局很爽 '");
  assert.equal(h.run('LifeComposer.payload().note'),'');
  await h.run("LifeComposer.click({dataset:{composer:'back',value:'confirm'}})");
  h.context.mockApi=async(path,method,body)=>{
@@ -316,13 +341,34 @@ test('composer moves a work-backed note into that event\'s review instead of a s
  const post=calls.find(([p,m])=>m==='POST'&&p==='/api/events');
  assert.ok(post,'应当先创建日程: '+JSON.stringify(calls.map(c=>c[0]+' '+c[1])));
  assert.equal(post[2].note,'','POST='+JSON.stringify(post[2]));
- const patch=calls.find(([p,m])=>m==='PATCH'&&p.startsWith('/api/reviews/'));
- assert.ok(patch,'应当把感想写进这次日程的评价');assert.equal(patch[1],'PATCH');
- assert.equal(patch[2].note,'这一局很爽');assert.equal(patch[2].score,null);assert.equal(patch[2].submitted,false);
- assert.ok(patch[2].eventId,'评价要绑定到这次日程');
- h.context.pinnedDay='2026-12-13';
- const detail=h.run("eventDetailHTML(state.events.find(e=>e.id==='"+patch[2].eventId+"'))");
+ assert.equal(post[2].reviewNote,'这一局很爽');
+ assert.equal(calls.filter(([,m])=>m==='PATCH').length,0);
+ const event=h.service.snapshot('puppy').events.find(e=>e.workId===game.id);
+ assert.equal(event.reviews.puppy.note,'这一局很爽');
+ assert.equal(event.reviews.puppy.score,9.1);
+ assert.equal(event.reviews.puppy.submitted,false);
+ const detail=h.run("eventDetailHTML(state.events.find(e=>e.id==='"+event.id+"'))");
  assert.doesNotMatch(detail,/这次的感想/);
+});
+test('a failed refresh after creation keeps the saved session and never retries its submission',async t=>{
+ const h=harness(t);
+ h.run('renderSchedule();LifeComposer.start()');
+ await h.run("LifeComposer.click({dataset:{composer:'kind',value:'movie'}})");
+ await h.run("LifeComposer.click({dataset:{composer:'work',value:'film-7'}})");
+ h.run("LifeComposer.getDraft().values.note='session thought'");
+ let writes=0;
+ h.context.mockApi=async(path,method,body)=>{
+  if(path==='/api/state')throw Error('offline');
+  writes++;
+  return h.service.createEvent(body,'puppy');
+ };
+ h.run('api=mockApi');
+ const fieldset={disabled:false},error={textContent:''};
+ h.context.form={querySelector:q=>q==='fieldset'?fieldset:error};
+ await h.run('LifeComposer.save(form)');
+ assert.equal(writes,1);
+ assert.equal(h.run('LifeComposer.isOpen()'),false);
+ assert.equal(h.service.snapshot('puppy').events.filter(e=>e.reviews?.puppy?.note==='session thought').length,1);
 });
 test('composer drafts survive switching tabs, rerender and changed date shortcuts',async t=>{
  const h=harness(t);h.run("renderSchedule();LifeComposer.start('2026-10-22')");await h.run("LifeComposer.click({dataset:{composer:'kind',value:'game'}})");
@@ -813,16 +859,28 @@ test('inline score keeps the personal note and reveal requirements',t=>{
  assert.throws(()=>h.run("cellPatch({...book,reveal:true},'puppy',{score:true},'8','')"),/感想/);
 });
 
+test('timeline conversation keeps both speakers under the same date and escapes their text',t=>{
+ const h=harness(t);
+ const html=h.run(`person='puppy';conversationMarkup([
+  {date:'2026-12-14',person:'jammy',message:'你好'},
+  {date:'2026-12-14',person:'puppy',message:'<嗨>'}
+ ])`);
+ assert.equal((html.match(/<time>/g)||[]).length,1);
+ assert.match(html,/data-side="other"/);
+ assert.match(html,/data-side="mine"/);
+ assert.match(html,/&lt;嗨&gt;/);
+});
 test('timeline shows both current notes, groups older avatars by zoom and escapes text',t=>{
  const h=harness(t);
  const markup=h.run(`state.dayNotes=[{person:'puppy',date:today(),message:'<img>'},{person:'jammy',date:today(),message:'今晚见'},
  {person:'jammy',date:shift(today(),-2),message:'历史一'},{person:'puppy',date:shift(today(),-1),message:'历史二'}];
- axisNotes(T.index(today())-5,10)`);
+ visualScale=50;axisNotes(T.index(today())-5,10)`);
  assert.match(markup,/&lt;img&gt;/);
  assert.match(markup,/今晚见/);
  assert.doesNotMatch(markup,/历史/);
  assert.equal((markup.match(/class="past-note"/g)||[]).length,2);
- const zoom=h.run('visualScale=12;axisNotes(T.index(today())-5,10)');
+ const zoom=h.run('visualScale=49;axisNotes(T.index(today())-5,10)');
+ assert.ok(zoom.includes('data-note-dates="'+h.run('shift(today(),-2)+","+shift(today(),-1)')+'"'));
  assert.equal((zoom.match(/class="past-note"/g)||[]).length,1);
  assert.match(zoom,/<small>2<\/small>/);
 });
@@ -850,9 +908,20 @@ test('poster drops target the film row and clipboard images update the open deta
  assert.equal(hint.hidden,true);
  assert.match(cover.innerHTML,/\/api\/posters\//);
  assert.equal(writes,2);
+ const picker={...region,dataset:{posterTarget:w.id}};
+ dialog.querySelector=s=>s.includes('.poster-drop')?picker:null;
+ h.nodes.set('#poster-upload-status',hint);
+ await h.run('pasteImages(ev)');
+ assert.equal(writes,3);
+ assert.equal(dialog.open,true);
+ assert.equal(hint.hidden,true);
+ const persisted=h.service.snapshot('puppy').works.find(work=>work.id===w.id);
+ assert.ok(picker.innerHTML.includes(persisted.posters.puppy.url));
+ h.context.loadedPosterWork=persisted;
+ assert.equal(h.run('posterDropContent(loadedPosterWork)'),picker.innerHTML);
  h.context.ev={clipboardData:{items:[{kind:'string'}]},preventDefault(){assert.fail('text paste must be preserved');}};
  await h.run('pasteImages(ev)');
- assert.equal(writes,2);
+ assert.equal(writes,3);
 });
 test('review chips have stable owners and concealed notes never enter the table or gallery',t=>{
  const h=harness(t);
@@ -926,4 +995,91 @@ test('expanded activity upload targets the game event and respects evidence perm
  assert.match(h.run("activityUpload({demandId:'proof'})"),/data-evidence-upload="proof"/);
  h.run("state.demands[0].state='done'");
  assert.doesNotMatch(h.run("activityUpload({demandId:'proof'})"),/type="file"/);
+});
+test('movie title cells show only distinct episode numbers for their own work',t=>{
+ const h=harness(t);
+ const title='同名动画';
+ const a=h.service.createWork({kind:'movie',title,year:2000},'puppy');
+ const b=h.service.createWork({kind:'movie',title,year:2001},'puppy');
+ for(const [workId,episode] of [[a.id,undefined],[a.id,6],[a.id,6],[b.id,7]]){
+  h.service.createEvent({workId,episode,date:'2026-12-15',state:'done'},'puppy');
+ }
+ h.context.fresh=h.service.snapshot('puppy');
+ h.run("state=fresh;page='movie'");
+ const cell=w=>h.run("libraryCell(libraryItems().find(w=>w.id==='"+w.id+"'),'title')");
+ assert.match(cell(a),/>同名动画 6<span/);
+ assert.match(cell(b),/>同名动画 7<span/);
+});
+test('movie table splits numbered episodes and writes the exact session review',t=>{
+ const h=harness(t),w=h.service.createWork({kind:'movie',title:'逐集测试',type:'动漫'},'puppy');
+ const add=(episode,date)=>h.service.createEvent({workId:w.id,episode,date,state:'done'},'puppy');
+ add(undefined,'2026-12-11');
+ const seven=add(7,'2026-12-11'),eight=add(8,'2026-12-15');
+ h.service.review(w.id,{score:10,note:'整部'},'puppy');
+ h.service.review(w.id,{eventId:eight.id,score:8.5,note:'第八集'},'puppy');
+ h.context.fresh=h.service.snapshot('puppy');
+ h.context.wid=w.id;
+ const rows=h.run("state=fresh;page='movie';libraryItems().filter(w=>w.id===wid)");
+ assert.equal(rows.length,2);
+ assert.equal(rows[0].session.id,seven.id);
+ assert.equal(rows[0].reviews.puppy.score,null);
+ assert.equal(rows[1].reviews.puppy.score,8.5);
+ h.context.row8=rows[1];
+ const dates=h.run("libraryCell(row8,'dates')");
+ assert.match(dates,/12-15/);
+ assert.doesNotMatch(dates,/12-11|第8集/);
+ const [resource,id,body]=h.run("cellPatch(row8,'puppy',cellSpec(row8,'puppy',row8.session.id),'9','新感想')");
+ assert.equal(resource,'reviews');
+ assert.equal(body.eventId,eight.id);
+ h.service.review(id,body,'puppy');
+ const latest=h.service.snapshot('puppy');
+ assert.equal(latest.events.find(e=>e.id===eight.id).reviews.puppy.score,9);
+ assert.equal(latest.works.find(e=>e.id===w.id).reviews.puppy.score,10);
+
+});
+test('review transition shrinks only the edited content and leaves the mobile label in place',t=>{
+ const h=harness(t),animations=[];
+ const animate=(frames,options)=>{const a={frames,options};animations.push(a);return a;};
+ const label={matches:()=>true},score={matches:()=>false},note={matches:()=>false};
+ const children=[],result={append:n=>children.push(n),animate,getBoundingClientRect:()=>({height:52}),
+  querySelector:()=>({animate}),classList:{remove:name=>{assert.equal(name,'cell-review-result');}}};
+ h.context.document.createElement=()=>result;
+ h.context.ratingCell={children:[label,score,note],append:n=>assert.equal(n,result)};
+ h.run('settleReviewCell(ratingCell,124)');
+ assert.deepEqual(children,[score,note]);
+ assert.equal(animations[0].frames[0].height,'124px');
+ assert.equal(animations[0].frames[1].height,'52px');
+ assert.equal(animations.length,3);
+ animations[0].onfinish();
+});
+test('new schedule panel returns to the overview without duplicating navigation or losing the draft',async t=>{
+ const h=harness(t);
+ h.run('renderSchedule();LifeComposer.start()');
+ const panel=h.nodes.get('#schedule-plans');
+ assert.match(panel.innerHTML,/class="composer-return" data-composer="plans"/);
+ assert.doesNotMatch(panel.innerHTML,/composer-tabs|role="tablist"/);
+ await h.run("LifeComposer.click({dataset:{composer:'kind',value:'movie'}})");
+ h.run("LifeComposer.getDraft().values.note='保留草稿'");
+ await h.run("LifeComposer.click({dataset:{composer:'plans'}})");
+ assert.match(panel.innerHTML,/dashboard-plans/);
+ assert.match(panel.innerHTML,/今天已做/);
+ await h.run("LifeComposer.click({dataset:{composer:'create'}})");
+ assert.equal(h.run('LifeComposer.getDraft().values.note'),'保留草稿');
+});
+test('future confirmation saves a plan without review and restores the draft when returning to today',async t=>{
+ const h=harness(t);
+ h.run('renderSchedule();LifeComposer.start()');
+ await h.run("LifeComposer.click({dataset:{composer:'kind',value:'game'}})");
+ h.run("Object.assign(LifeComposer.getDraft().values,{date:shift(today(),1),reviewScore:'9',note:'草稿'});LifeComposer.getDraft().state='done'");
+ const planned=h.run('LifeComposer.payload()');
+ assert.equal(planned.state,'plan');
+ assert.equal(planned.note,'');
+ assert.ok(!('reviewNote' in planned || 'reviewScore' in planned));
+ h.run("LifeComposer.getDraft().values.date=today()");
+ const done=h.run('LifeComposer.payload()');
+ assert.equal(done.state,'done');
+ assert.equal(done.reviewNote,'草稿');
+ assert.equal(done.reviewScore,'9');
+ h.run("Object.assign(LifeComposer.getDraft().values,{date:'',dateIntent:'future'})");
+ assert.equal(h.run('LifeComposer.payload().reviewNote'),undefined);
 });

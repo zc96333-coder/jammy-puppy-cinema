@@ -27,8 +27,13 @@ function toast(message){
  clearTimeout(toast.timer);
  toast.timer=setTimeout(()=>node.classList.remove('visible'),3500);
 }
-async function refresh(renderPage=true){state=await api('/api/state');$('#sync-status').textContent='已连接共享服务';if(renderPage&&!activeCell?.box.isConnected&&!planDrag&&!axisPan&&!nativeAxisScroll&&!motionFrame&&!zoomFrame&&!pinnedDay&&!LifeComposer.isOpen())render();}
-async function mutate(path,method,body,close=true){if(busy)return;busy=true;document.querySelectorAll('#modal [type=submit]').forEach(b=>b.disabled=true);try{const result=await api(path,method,body);if(close)$('#modal').close();await refresh();return result;}catch(error){const node=LifeComposer.isOpen()?$('#quick-form .form-error'):$('#modal')?.open?$('#modal .form-error'):null;if(node)node.textContent=error.message;else toast(error.message);}finally{busy=false;document.querySelectorAll('#modal [type=submit]').forEach(b=>b.disabled=false);}}
+async function refresh(renderPage=true){state=await api('/api/state');$('#sync-status').textContent='已连接共享服务';if(renderPage&&!activeCell?.box.isConnected&&!planDrag&&!axisPan&&!nativeAxisScroll&&!motionFrame&&!zoomFrame&&!pinnedDay&&!selectedDetailId&&!LifeComposer.isOpen())render();}
+async function mutate(path,method,body,close=true){if(busy)return;busy=true;document.querySelectorAll('#modal [type=submit]').forEach(b=>b.disabled=true);try{const result=await api(path,method,body);if(close)$('#modal').close();
+ try{await refresh();}catch(error){
+  if(close||!LifeComposer.isOpen())throw error;
+  toast('已保存，请刷新查看。');
+ }
+ return result;}catch(error){const node=LifeComposer.isOpen()?$('#quick-form .form-error'):$('#modal')?.open?$('#modal .form-error'):null;if(node)node.textContent=error.message;else toast(error.message);}finally{busy=false;document.querySelectorAll('#modal [type=submit]').forEach(b=>b.disabled=false);}}
 function accountAvatar(owner){
  const v=state.avatars?.[owner];
  return `<span class="avatar ${owner==='jammy'?'j':''}" aria-hidden="true">${v?`<img alt="" src="/api/avatar/${owner}?v=${v}">`:owner==='jammy'?'J':'P'}</span>`;
@@ -55,7 +60,8 @@ function axisNotes(start,days){
   if(i<0||i>=days)continue;
   if(n.date===day){current.push(n);continue;}
   let group=groups.at(-1);
-  if(!group||(i-group.i)*visualScale>=34){
+  // Leave a 6px gap between 44px history bubbles.
+  if(!group||(i-group.i)*visualScale>=50){
    group={i,notes:[]};groups.push(group);
   }
   group.notes.push(n);
@@ -96,6 +102,96 @@ function paintNotes(){
  const track=$('.visual-track'),layer=track?.querySelector?.('.axis-notes');
  if(layer)layer.innerHTML=axisNotes(T.index(track.dataset.start),Number(track.dataset.days));
 }
+function conversationMarkup(notes){
+ const dates=[...new Set(notes.map(note=>note.date))].sort();
+ return dates.map(date=>{
+  const messages=notes.filter(note=>note.date===date).map(note=>
+   `<article class="axis-chat-message" data-side="${note.person===person?'mine':'other'}">
+    <b>${esc(note.person)}</b><p>${esc(note.message)}</p></article>`).join('');
+  return `<section><time>${esc(date)}</time>${messages}</section>`;
+ }).join('');
+}
+function chatBubbleFrame(rect, target){
+ const x=rect.left-target.left, y=rect.top-target.top;
+ return 'translate('+x+'px,'+y+'px) scale('+rect.width/target.width+','+rect.height/target.height+')';
+}
+function closeAxisChat(restoreFocus=false,immediate=false){
+ const chat=$('.axis-chat');
+ if(!chat)return;
+ if(immediate||reducedMotion()){chat.restoreBubble(restoreFocus);return;}
+ if(chat.inert)return;
+ chat.inert=true;
+ const bubble=chat.bubble;
+ const home=chat.homeMarker.getBoundingClientRect();
+ const current=bubble.getBoundingClientRect();
+ chat.motion?.cancel();
+ const target=bubble.getBoundingClientRect();
+ if(!home.width||!target.width){chat.restoreBubble(restoreFocus);return;}
+ for(const node of chat.querySelectorAll('time,[data-chat-close],.axis-chat-message:not(.morph-bubble),.morph-bubble > *')){
+  node.animate([{opacity:1},{opacity:0}],{duration:115,fill:'forwards'});
+ }
+ chat.motion=bubble.animate([{transform:chatBubbleFrame(current,target)},{transform:chatBubbleFrame(home,target)}],
+  {duration:360,easing:'cubic-bezier(.4,0,.2,1)',fill:'both'});
+ chat.motion.onfinish=()=>chat.restoreBubble(restoreFocus);
+}
+function showAxisChat(source){
+ closeAxisChat(false,true);
+ const schedule=source.closest('.visual-schedule');
+ const scroll=schedule.querySelector('.visual-scroll');
+ const dates=source.dataset.noteDates.split(',');
+ const notes=(state.dayNotes||[]).filter(note=>dates.includes(note.date));
+ if(!notes.length)return;
+ const origin=source.getBoundingClientRect();
+ const slot=source.cloneNode(true);
+ slot.inert=true;
+ slot.style.visibility='hidden';
+ source.replaceWith(slot);
+ const chat=document.createElement('aside');
+ chat.className='axis-chat';
+ chat.setAttribute('aria-label','时间轴留言');
+ chat.style.top=(scroll.getBoundingClientRect().top-schedule.getBoundingClientRect().top+6)+'px';
+ chat.innerHTML='<button type="button" data-chat-close aria-label="收起留言">×</button>'+conversationMarkup(notes);
+ schedule.append(chat);
+ const first=chat.querySelector('.axis-chat-message');
+ const original=Array.from(source.attributes,attr=>[attr.name,attr.value]);
+ const contents=Array.from(source.childNodes);
+ for(const [name] of original)source.removeAttribute(name);
+ source.type='button';
+ source.className='axis-chat-message morph-bubble';
+ source.dataset.side=first.dataset.side;
+ source.setAttribute('aria-label','收起留言');
+ source.replaceChildren(...first.childNodes);
+ first.replaceWith(source);
+ chat.homeMarker=slot;
+ chat.bubble=source;
+ chat.restoreBubble=focus=>{
+  chat.motion?.cancel();
+  source.replaceChildren(...contents);
+  for(const attr of Array.from(source.attributes))source.removeAttribute(attr.name);
+  for(const [name,value] of original)source.setAttribute(name,value);
+  slot.replaceWith(source);
+  chat.remove();
+  if(focus&&source.isConnected)source.focus({preventScroll:true});
+ };
+ chat.querySelector('[data-chat-close]').focus({preventScroll:true});
+ if(reducedMotion()||!source.animate)return;
+ const target=source.getBoundingClientRect();
+ const arrival={left:target.left,top:target.top,width:origin.width,height:origin.height};
+ chat.motion=source.animate([{transform:chatBubbleFrame(origin,target)},
+  {offset:.52,transform:chatBubbleFrame(arrival,target)},
+  {offset:.85,transform:'scale(1.02,1.04)'},{transform:'none'}],
+  {duration:540,easing:'ease-in-out'});
+ for(const node of chat.querySelectorAll('time,[data-chat-close],.axis-chat-message:not(.morph-bubble),.morph-bubble > *')){
+  node.animate([{opacity:0},{opacity:1}],{duration:170,delay:295,fill:'backwards'});
+ }
+}
+document.addEventListener('keydown',event=>{
+ if(event.key==='Escape'&&$('.axis-chat'))closeAxisChat(true);
+});
+document.addEventListener('click',event=>{
+ if(event.target.closest('.axis-chat-message')&&!window.getSelection()?.toString())return closeAxisChat(true);
+ if(!event.target.closest('.axis-chat,[data-note-dates]'))closeAxisChat();
+});
 function openNotes(dates=today()){
  const days=dates.split(','),current=dates===today();
  const notes=(state.dayNotes||[]).filter(n=>days.includes(n.date)).sort((a,b)=>b.date.localeCompare(a.date));
@@ -594,11 +690,16 @@ function updateVisualRange(){
 }
 function hideEventHover(force=false,preservePlans=false){
  if(!force)return;
+ const wasPinned=!!pinnedDay;
+ if(!wasPinned&&selectedDetailId)setActivityOpen(selectedDetailId,false);
  pinnedDay=null;pinnedEventIds=[];selectedDetailId=null;
  syncDaySelection();
  const row=$('#event-detail-row'),plans=$('#schedule-plans');
- if(row)row.hidden=true;
- if(plans&&!preservePlans&&!planDrag)plans.hidden=false;
+ if(row){row.hidden=true;if(wasPinned)row.innerHTML='';}
+ if(plans&&!preservePlans&&!planDrag){
+  plans.hidden=false;
+  if(wasPinned&&!LifeComposer.isOpen())renderSchedulePlans();
+ }
 }
 function syncDaySelection(){
  document.querySelectorAll('[data-day-group]').forEach(el=>{
@@ -608,21 +709,46 @@ function syncDaySelection(){
  });
 }
 function pinDay(date){
- if(planDrag||axisPan?.moved||LifeComposer.isOpen())return;
+ if(planDrag||axisPan?.moved||LifeComposer.getDraft()?.saving)return;
  const events=eventsForAxisNode(date).sort((a,b)=>a.date.localeCompare(b.date));
  if(!events.length)return;
+ if(LifeComposer.isOpen())LifeComposer.leave();
  pinnedEventIds=events.map(e=>e.id);
  pinnedDay=date;
  syncDaySelection();
  selectedDetailId=null;showEventDetail();
 }
-function toggleDayPin(date,node){if(LifeComposer.isOpen())return;if(pinnedDay===date)hideEventHover(true);else pinDay(date,node);}
+function toggleDayPin(date){
+ if(pinnedDay===date)return hideEventHover(true);
+ pinDay(date);
+ if(pinnedDay!==date)return;
+ const heading=$('#event-detail-row')?.querySelector?.('.pinned-heading');
+ const rect=heading?.getBoundingClientRect?.();
+ if(rect&&rect.bottom+76>window.innerHeight){
+  heading.parentElement.querySelector('.activity-entry')?.scrollIntoView({behavior:reducedMotion()?'auto':'smooth',block:'nearest'});
+ }
+}
 function renderSchedulePlans(){
  if(page!=='schedule')return;const panel=$('#schedule-plans');if(!panel)return;
  if(LifeComposer.isOpen()){LifeComposer.render(panel);return;}
  const plans=visibleEvents().filter(e=>e.state==='plan').sort((a,b)=>a.date.localeCompare(b.date)||a.id.localeCompare(b.id));
- panel.hidden=false;panel.innerHTML=LifeComposer.tabsHTML(plans.length)+
+ const done=visibleEvents().filter(e=>e.date===today()&&e.state==='done');
+ panel.hidden=false;
+ const list=
  (plans.length?'<div class="schedule-plan-list">'+plans.map(e=>'<article class="schedule-plan" data-plan-id="'+e.id+'">'+(canDragPlan(e)?'<button type="button" class="plan-drag-handle" data-plan-drag="'+e.id+'" aria-label="拖到时间轴为'+esc(e.title)+'选择日期" title="拖到时间轴">⠿</button>':'')+'<button class="plan-main" data-event="'+e.id+'"><span class="plan-glyph" style="color:'+colors[e.kind]+'">'+eventArtwork(e)+'</span><span class="plan-title">'+esc(e.title)+'<small>'+eventDateLabel(e)+' · '+peopleText(e.participants)+'</small></span></button>'+(canDragPlan(e)?'<button class="plan-date-edit" data-plan-date="'+e.id+'" aria-label="选择日期" title="选择日期">'+visualIcon('calendar')+'</button>':'')+(!e.demandId?'<button class="plan-done" data-mark-done="'+e.id+'" aria-label="标记'+esc(e.title)+'做了" title="做了">'+visualIcon('check')+'</button>':'')+'</article>').join('')+'</div>':'<p class="plans-empty">暂时没有计划</p>');
+ if(window.CinemaPixel){panel.innerHTML=LifeComposer.tabsHTML(plans.length)+list;return;}
+ panel.innerHTML=`<div class="schedule-dashboard">
+  <div class="dashboard-bar"><h2>想做的事 <small>${plans.length}</small></h2><button type="button" data-composer="create" class="dark-button" aria-label="新增 · 还想做什么">＋ 新增</button></div>
+  <section class="dashboard-plans" aria-label="想做的事">${list}</section>
+  <section class="dashboard-today"><h2>今天已做 <small>${done.length}</small></h2>
+   <div class="activity-overview">${done.map(e=>activitySummary(e,false)).join('')||'<p class="plans-empty">今天还没有完成的活动</p>'}</div>
+  </section>
+ </div>`;
+ if(selectedDetailId){
+  const restore=selectedDetailId;selectedDetailId=null;
+  if(done.some(e=>e.id===restore))selectDayRecord(restore);
+ }
+
 }
 function movieRatingBar(review,p,editable){
  const score=!review?.hidden&&review?.score!=null?Number(review.score):null,percent=score===null?0:score*10;
@@ -905,18 +1031,35 @@ function renderPosterHall(kind='movie'){
 }
 function posterBackdrop(work,p){const image=personPoster(work,p);return image?.url?'<img class="review-poster" src="'+esc(image.url)+'" alt="" loading="lazy" referrerpolicy="no-referrer">':'';}
 let posterCandidates=[],posterWorkId=null;
+function posterDropContent(work){
+ const poster=personPoster(work);
+ const preview=poster?.url?'<img class="poster-drop-preview" alt="当前海报" src="'+esc(poster.url)+'" referrerpolicy="no-referrer">':visualIcon('plus');
+ return preview+'<span>选择、拖入或粘贴图片</span>';
+}
 async function openPosterPicker(id){
  const work=state.works.find(w=>w.id===id);if(!work||work.kind!=='movie')return;
- posterWorkId=id;posterCandidates=[];const current=personPoster(work);
- modal('<h2>'+esc(person)+' 的海报</h2><p class="modal-subtitle">'+esc(work.title)+(work.year?' · '+work.year:'')+'</p><div class="poster-search"><input id="poster-query" aria-label="海报搜索片名" value="'+esc(work.title)+'" maxlength="100"><button id="poster-search" class="secondary">搜索</button></div><div class="poster-drop" data-poster-target="'+esc(id)+'"><button type="button" id="poster-upload">'+visualIcon('plus')+'<span>选择图片或拖到这里<small>JPG、PNG、WebP · 可直接按 Ctrl / ⌘ + V</small></span></button><button type="button" id="poster-paste" class="secondary">粘贴图片</button><input id="poster-file" type="file" accept="image/jpeg,image/png,image/webp" hidden></div><p id="poster-upload-status" class="form-status" role="status" hidden></p><p id="poster-status" class="form-status"></p><div id="poster-candidates" class="poster-candidates"></div>'+(current?'<div class="current-poster"><img src="'+esc(current.url)+'" alt="当前海报" referrerpolicy="no-referrer">'+(current.sourceUrl?'<a href="'+esc(current.sourceUrl)+'" target="_blank" rel="noopener">当前海报来源 ↗</a>':'<span>本地上传</span>')+'<button id="poster-remove" class="tiny-button">移除背景</button></div>':''));
- await searchPosterCandidates();
+ posterWorkId=id;
+ posterCandidates=[];
+ ++searchSequence;
+ modal(`<h2>${esc(person)} 的海报</h2>
+  <div class="poster-search">
+   <input id="poster-query" aria-label="海报搜索片名" value="${esc(work.title)}" maxlength="100">
+   <button id="poster-search" class="secondary">搜索匹配海报</button>
+  </div>
+  <button type="button" id="poster-upload" class="poster-drop" data-poster-target="${esc(id)}">
+   ${posterDropContent(work)}
+  </button>
+  <input id="poster-file" type="file" accept="image/jpeg,image/png,image/webp" hidden>
+  <p id="poster-upload-status" class="form-status" role="status" hidden></p>
+  <p id="poster-status" class="form-status" role="status"></p>
+  <div id="poster-candidates" class="poster-candidates"></div>`);
 }
 async function searchPosterCandidates(){
  const q=$('#poster-query')?.value.trim();if(!q)return;
  const sequence=++searchSequence;posterCandidates=[];$('#poster-candidates').innerHTML='';$('#poster-status').textContent='查找海报中…';
  try{const result=await api('/api/posters/search?q='+encodeURIComponent(q));if(sequence!==searchSequence||!$('#modal').open)return;
   const work=state.works.find(w=>w.id===posterWorkId),rank=p=>(work?.year&&p.label.includes(String(work.year))?10:0)+(p.source==='TMDB'?2:0);
-  posterCandidates=(result.results||[]).sort((a,b)=>rank(b)-rank(a));$('#poster-status').textContent=(posterCandidates.length?'':'未找到候选，可以试试电影原名。 ')+(result.notice||'');
+  posterCandidates=(result.results||[]).sort((a,b)=>rank(b)-rank(a));$('#poster-status').textContent=posterCandidates.length?'':'未找到匹配海报';
   $('#poster-candidates').innerHTML=posterCandidates.map((p,i)=>'<article><button data-poster-choice="'+i+'" aria-label="选择 '+esc(p.label)+' 的海报"><img src="'+esc(p.url)+'" alt="'+esc(p.label)+'" loading="lazy" referrerpolicy="no-referrer"><strong>'+esc(p.label)+'</strong><small>'+esc(p.description||'')+'</small></button><a href="'+esc(p.sourceUrl)+'" target="_blank" rel="noopener">'+esc(p.source)+' ↗</a></article>').join('');
  }catch(error){if(sequence===searchSequence&&$('#modal').open)$('#poster-status').textContent=error.message;}
 }
@@ -1011,7 +1154,10 @@ async function uploadPosterFiles(dest,files){
   if(!current)return;
   Object.assign(current,{posters:saved.posters,version:saved.version});
   const url=esc(personPoster(current,owner).url);
-  if(dest.picker&&dest.region.isConnected&&$('#modal').open)$('#modal').close();
+  if(dest.picker&&dest.region.isConnected)dest.region.innerHTML=posterDropContent(current);
+  for(const button of document.querySelectorAll('.poster-picker-button[data-poster-picker]')){
+   if(button.dataset.posterPicker===work.id)button.innerHTML='<img src="'+url+'" alt="">更换海报';
+  }
   if(dest.detail){
    dest.region.innerHTML='<img src="'+url+'" alt="">更换海报';
    const title=dest.detail.querySelector('[data-inline-work]');
@@ -1110,7 +1256,7 @@ function imageUploadError(error){if(error.message==='Failed to fetch')return '�
 function quickAttachment(kind){
  if(kind==='game')return gameImageInput();
  if(kind!=='movie')return '';
- return `<div class="game-image-upload"><label class="game-image-action moment-photo-action">添加海报<input id="quick-poster" aria-label="添加海报" type="file" accept="${imageAccept}"></label><span class="game-image-status" role="status"></span></div>`;
+ return `<div class="game-image-upload poster-slot"><label class="game-image-action moment-photo-action"><span aria-hidden="true">＋</span>添加海报<input id="quick-poster" aria-label="添加海报" type="file" accept="${imageAccept}"></label><span class="game-image-status" role="status"></span></div>`;
 }
 async function pasteFiles(button){
  const region=button.closest('.game-image-upload,#account-menu');
@@ -1191,7 +1337,16 @@ async function uploadGameFiles(input,files){
   await saveGameImages(work.id,pending,owner,text=>status.textContent=text,input.dataset.momentEvent,eventOnly);
   gameImageRetries.delete(input);
   await refresh(false);
-   if(page==='game')render();
+  if(page==='game'){
+   const events=visibleEvents(),current=state.works.find(w=>w.id===work.id);
+   for(const event of events.filter(e=>e.workId===work.id)){
+    const card=$('.game-moment[data-detail-event="'+event.id+'"]');
+    if(!card||!current)continue;
+    const images=gameImagesForEvent(current,event,events);
+    card.querySelector('.game-moment-images')?.remove();
+    card.querySelector('.moment-grades').insertAdjacentHTML('beforebegin',gameMomentImages(images,event));
+   }
+  }
   if(input.isConnected){
    const detail=input.closest('.activity-detail');
    if(detail){
@@ -1243,7 +1398,7 @@ function eventDetailHTML(event){
   if(p===person)return '<section class="detail-review-edit"><span class="detail-label">'+p+' 的评分与感受</span><form class="review-inline-form" data-review-event="'+esc(event.id)+'" data-inline-review="'+work.id+'" data-version="'+(review?.version||'')+'"><label>评分<input name="score" type="number" min="0" max="10" step="0.1" value="'+(review?.score??'')+'" placeholder="—"><span class="review-score-unit">/ 10</span></label><label>感受<textarea name="note" rows="3" maxlength="2000" placeholder="写下感受…">'+esc(review?.note||'')+'</textarea></label>'+inlineReviewAction(work)+'</form></section>';
   return '<section><span class="detail-label">'+p+' 的评分与感受</span><strong>'+(review?.hidden?'待揭晓':review?.score!=null?Number(review.score).toFixed(1):'未评分')+'</strong><p>'+esc(review?.hidden?'双方提交后展示':review?.note||'暂无感受')+'</p></section>';}).join('')+
  '</div>':'')+
-  (!work&&event.note?'<p class="detail-note"><span class="detail-label">这次的感想</span>'+esc(event.note)+'</p>':'')+
+  (event.note?'<p class="detail-note"><span class="detail-label">'+(work?'共同备注':'这次的感想')+'</span>'+esc(event.note)+'</p>':'')+
  (work?.kind==='game'?'<div class="activity-images">'+gameMomentImages(gameImagesForEvent(work,event,visibleEvents()),event)+'</div>':event.kind==='book'||event.kind==='other'?'<div class="activity-images">'+gameMomentImages(event.images||[],event)+'</div>':'')+
  (chance?'<p class="detail-note">'+esc(chance.owner)+' 获得 '+esc(chance.count)+' 次机会 · 已使用 '+esc(chance.spent)+' 次'+(chance.reason?' · '+esc(chance.reason):'')+'</p>':'')+
  (demand?'<p class="detail-note">'+esc(demand.owner)+' → '+esc(demand.target)+' · '+(demand.state==='done'?'已完成':'已提出要求')+'</p>':'');
@@ -1294,10 +1449,12 @@ function showEventDetail(){
  const row=$('#event-detail-row');if(!row)return;
  const records=eventsForAxisNode(pinnedDay).sort((a,b)=>a.date.localeCompare(b.date));
  if(!records.length)return hideEventHover(true);
- const plans=$('#schedule-plans');if(plans)plans.hidden=true;
+ const plans=$('#schedule-plans');
+ if(plans){plans.hidden=true;plans.querySelector?.('.dashboard-today')?.remove?.();}
  const multiDate=records.some(e=>e.date!==records[0].date);
  const range=eventDateLabel(records[0])+(multiDate?' – '+eventDateLabel(records.at(-1)):'');
- row.innerHTML='<div class="pinned-heading"><strong>'+range+' · '+records.length+' 条活动</strong><button id="unpin-day">返回计划</button></div><div class="activity-overview">'+records.map(e=>activitySummary(e,multiDate)).join('')+'</div>';
+ const resume=LifeComposer.getDraft()?'<button type="button" data-composer="resume">继续新增</button>':'';
+ row.innerHTML='<div class="pinned-heading"><strong>'+range+' · '+records.length+' 条活动</strong><span class="day-actions">'+resume+'<button id="unpin-day">返回计划</button></span></div><div class="activity-overview">'+records.map(e=>activitySummary(e,multiDate)).join('')+'</div>';
  row.hidden=false;
  if(selectedDetailId){
   const restore=selectedDetailId;selectedDetailId=null;
@@ -1308,7 +1465,7 @@ function inlineDayEditor(e,reviewOnly=false,withReview=true){
  const work=state.works.find(w=>w.id===e.workId),mine=e.reviews?.[person];
  if(work?.kind==='movie')return '';
  const eventForm=e.demandId||e.chanceId?'<button data-event="'+e.id+'" class="tiny-button">管理这条惩罚记录</button>':
- '<details class="inline-editor"><summary>修改这次日程</summary><form data-inline-event="'+e.id+'" data-version="'+e.version+'"><div class="inline-fields"><label>日期<input name="date" type="date" value="'+e.date+'" required></label><label>参与人<select name="participants">'+[[3,'一起'],[1,'puppy'],[2,'jammy']].map(([v,l])=>'<option value="'+v+'" '+(e.participants===v?'selected':'')+'>'+l+'</option>').join('')+'</select></label><label>状态<select name="state"><option value="plan" '+(e.state==='plan'?'selected':'')+'>想做</option><option value="done" '+(e.state==='done'?'selected':'')+'>做了</option></select></label></div><label>这次的感想<textarea name="note" rows="2" maxlength="2000">'+esc(e.note)+'</textarea></label><p class="form-error" role="alert"></p><button type="submit" class="secondary">保存日程</button></form></details>';
+ '<details class="inline-editor"><summary>修改这次日程</summary><form data-inline-event="'+e.id+'" data-version="'+e.version+'"><div class="inline-fields"><label>日期<input name="date" type="date" value="'+e.date+'" required></label><label>参与人<select name="participants">'+[[3,'一起'],[1,'puppy'],[2,'jammy']].map(([v,l])=>'<option value="'+v+'" '+(e.participants===v?'selected':'')+'>'+l+'</option>').join('')+'</select></label><label>状态<select name="state"><option value="plan" '+(e.state==='plan'?'selected':'')+'>想做</option><option value="done" '+(e.state==='done'?'selected':'')+'>做了</option></select></label></div><label>'+(work?'共同备注':'这次的感想')+'<textarea name="note" rows="2" maxlength="2000">'+esc(e.note)+'</textarea></label><p class="form-error" role="alert"></p><button type="submit" class="secondary">保存日程</button></form></details>';
  const reviewForm=work?'<details class="inline-editor"><summary>修改 '+esc(person)+' 的评分与感受</summary><form data-review-event="'+esc(e.id)+'" data-inline-review="'+work.id+'" data-version="'+(mine?.version||'')+'"><label>评分<input name="score" type="number" min="0" max="10" step="0.1" value="'+(mine?.score??'')+'" placeholder="0–10"></label><label>感受<textarea name="note" rows="3" maxlength="2000">'+esc(mine?.note||'')+'</textarea></label>'+inlineReviewAction(work)+'</form></details>':'';
   return reviewOnly?reviewForm:(withReview?eventForm+reviewForm:eventForm);
 }
@@ -1340,6 +1497,7 @@ async function saveInlineDay(form){
   const container=form.closest?.('[data-detail-event]');
   if(form.dataset.inlineReview&&container?.dataset?.detailEvent){
    const event=visibleEvents().find(e=>e.id===container.dataset.detailEvent);
+   if(!form.isConnected||!event)return;
    form.dataset.version=event.reviews[person].version;
    form.querySelector('.form-error').textContent='';
    if(container.matches('.game-moment')){
@@ -1350,10 +1508,11 @@ async function saveInlineDay(form){
     const template=document.createElement('template');
     template.innerHTML=activitySummary(event,false)+eventDetailHTML(event);
     const entry=$('[data-day-record="'+event.id+'"]');
+    if(!entry)return;
     entry.querySelector('.activity-scores')?.remove();
     const scores=template.content.querySelector('.activity-scores');
     if(scores)entry.querySelector('.activity-arrow').before(scores);
-    for(const selector of ['.detail-reviews','.partner-review .review-front']){
+    for(const selector of ['.detail-reviews > section:not(.detail-review-edit)','.partner-review .review-front']){
      const target=container.querySelector(selector),next=template.content.querySelector(selector);
      if(target&&next)target.replaceChildren(...next.childNodes);
     }
@@ -1382,6 +1541,7 @@ async function saveInlineDay(form){
 
 function eventsForAxisNode(date){
  const visible=visibleEvents();
+ if(!date)return visible.filter(e=>e.date===today()&&e.state==='done');
  if(date===pinnedDay&&pinnedEventIds.length)return visible.filter(e=>pinnedEventIds.includes(e.id));
  return axisGroups.get(date)?.map(e=>visible.find(v=>v.id===e.id)).filter(Boolean)||visible.filter(e=>e.date===date);
 }
@@ -1408,9 +1568,14 @@ function axisMarkup(startDate,days,center=null){
  return html+'<div class="axis-notes">'+axisNotes(start,days)+'</div><span class="today-marker" style="left:calc(80px + '+(T.index(today())-start+.5)+' * var(--time-scale))" aria-hidden="true"></span>';
 }
 function nodeTitleMarkup(items){
- if(visualScale<36||items.length>1)return '';
- const name=items[0].kind==='punishment'?'惩罚':items[0].title;
- return '<span class="node-titles" aria-hidden="true"><span>'+esc(name)+'</span></span>';
+ if(visualScale<36)return '';
+ const numbered=new Set(items.filter(item=>item.episode&&item.workId).map(item=>item.workId));
+ const names=[...new Set(items.filter(item=>item.episode||!numbered.has(item.workId)).map(item=>{
+  if(item.kind==='punishment')return '惩罚';
+  return item.episode?item.title.replace(/ · 第(\d+)集$/, '$1'):item.title;
+ }))];
+ const capacity=Math.max(2,Math.floor(visualScale/axisVisualZoom(visualScale)/17));
+ return '<span class="node-titles" aria-hidden="true">'+names.slice(0,capacity).map(name=>'<span>'+esc(name)+'</span>').join('')+'</span>';
 }
 function rebuildAxisWindow(scroll,track,center,transition=false){
  const morph=transition?captureAxisMorph(track):null;clearAxisProximity();
@@ -1485,7 +1650,7 @@ function renderSchedule(reset=false){
   '</div></div>'+
   '<div class="visual-scroll" tabindex="0" aria-label="左右滑动时间轴"><div class="visual-track" data-start="'+start+'" data-days="'+days+'" data-density="'+(visualScale<29?'compact':'normal')+'" data-detail="'+T.density(visualScale)+'" style="--visual-zoom:'+axisVisualZoom(visualScale)+';--time-scale:'+visualScale+'px;--month-offset:'+monthOffset+'px;width:calc('+days+' * var(--time-scale) + 160px);height:calc(var(--axis-y) + '+(monthOffset+46)+'px * var(--visual-zoom) + 24px);--axis-y:calc(var(--note-room, 0px) + var(--axis-base, 188px) + var(--axis-title-room, var(--title-space, 0px)) + '+(maxLane*46)+'px * var(--visual-zoom))">'+
   axisMarkup(start,days,center)+'</div></div>'+
-  '<div class="event-detail-space"><section id="event-detail-row" class="event-detail-row" aria-label="活动概览" hidden></section><section id="schedule-plans" aria-label="尚未完成的计划"></section></div></section>';
+  '<div class="event-detail-space"><section id="event-detail-row" class="event-detail-row" aria-label="活动概览" hidden></section><section id="schedule-plans" aria-label="计划与今日活动"></section></div></section>';
  $('.visual-track').dataset.aggregate=visualScale<.65?'year':'normal';
  $('.visual-track').dataset.titles=visualScale>=36?'true':'false';
  $('.visual-track').dataset.textSize=visualScale>=80?'large':'normal';
@@ -1512,7 +1677,33 @@ const columns=[['title','片名',224],['type','影视形式',95],['genre','类�
 function filmFormatOptions(selected){
  return FILM_FORMATS.map(format=>`<option value="${format}" ${format===selected?'selected':''}>${format}</option>`).join('');
 }
-function libraryItems(){return state.works.filter(w=>w.kind===page&&!!w.deleted===showTrash&&(libraryFilter==='all'||w.status===libraryFilter)&&(!librarySearch||(w.title+' '+w.en).toLowerCase().includes(librarySearch.toLowerCase()))&&(libraryYear==='all'||(libraryYear==='new'?w.year>=2010:w.year<2010&&w.year!=null))&&(libraryGenre==='all'||w.genre===libraryGenre)&&(!libraryType||normalizeFilmFormat(w.type)===libraryType)&&(libraryScore==='all'||(w.reviews?.[person]?.score!=null&&w.reviews[person].score>=Number(libraryScore)))).sort((a,b)=>sort==='year'?(b.year||0)-(a.year||0):sort==='title'?a.title.localeCompare(b.title,'zh'):0);}
+function movieRows(works){
+ if(page!=='movie'||showTrash||selectMode)return works;
+ const byWork=new Map();
+ for(const event of visibleEvents()){
+  if(!byWork.has(event.workId))byWork.set(event.workId,[]);
+  byWork.get(event.workId).push(event);
+ }
+ return works.flatMap(work=>{
+  const events=byWork.get(work.id)||[],groups=new Map(),dated=new Set();
+  for(const e of events){
+   if(!e.episode)continue;
+   if(!groups.has(e.episode))groups.set(e.episode,[]);
+   groups.get(e.episode).push(e);
+   if(e.date)dated.add(e.date+'|'+e.state);
+  }
+  if(!groups.size)return [work];
+  const rows=[...groups].sort(([a],[b])=>a-b).map(([episode,dates])=>{
+   dates.sort((a,b)=>(a.date||'').localeCompare(b.date||''));
+   const session=dates.filter(e=>e.state==='done').at(-1)||dates.at(-1);
+   return {...work,episode,dates,session,reviews:session.reviews||{},status:session.state==='done'?'done':'want'};
+  });
+  const other=events.filter(e=>!e.episode&&!dated.has(e.date+'|'+e.state));
+  if(other.length)rows.push({...work,dates:other});
+  return rows;
+ });
+}
+function libraryItems(){return movieRows(state.works.filter(w=>w.kind===page&&!!w.deleted===showTrash)).filter(w=>(libraryFilter==='all'||w.status===libraryFilter)&&(!librarySearch||(w.title+' '+(w.episode||'')+' '+w.en).toLowerCase().includes(librarySearch.toLowerCase()))&&(libraryYear==='all'||(libraryYear==='new'?w.year>=2010:w.year<2010&&w.year!=null))&&(libraryGenre==='all'||w.genre===libraryGenre)&&(!libraryType||normalizeFilmFormat(w.type)===libraryType)&&(libraryScore==='all'||(w.reviews?.[person]?.score!=null&&w.reviews[person].score>=Number(libraryScore)))).sort((a,b)=>sort==='year'?(b.year||0)-(a.year||0):sort==='title'?a.title.localeCompare(b.title,'zh'):0);}
 function gameMomentImages(images,event){
  return images.length?`<div class="game-moment-images">${images.map((image,i)=>`<button type="button" data-game-moment-image="${esc(image.id)}" data-game-moment-event="${esc(event.id)}" aria-label="${esc(event.title)}的第 ${i+1} 张图片和想法"><img src="${esc(image.url)}" alt="" loading="lazy"></button>`).join('')}</div>`:'';
 }
@@ -1573,7 +1764,7 @@ function renderLibrary(){if(page==='game')return renderGameMoments();const entri
  const management=`<button type="button" id="selection-toggle">${selectMode?'取消选择':'选择作品'}</button><button type="button" id="columns-toggle" aria-expanded="${showColumns}">显示列</button><button type="button" id="trash-toggle">${showTrash?'返回片单':'回收站'}</button>`;
  const activeFilters=[libraryFilter!=='all',libraryYear!=='all',!!libraryType,libraryGenre!=='all',libraryScore!=='all',sort!=='default'].filter(Boolean).length;
  const search=`<input id="library-search" type="search" aria-label="搜索${labels[page]}" placeholder="${movie?'搜片名':'搜索名称或原名'}" value="${esc(librarySearch)}">`;
- const toolbar=movie?`<div class="movie-table-toolbar"><span class="movie-table-count">${showTrash?'回收站 · ':''}${entries.length} 部</span><label class="movie-table-search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="10.5" cy="10.5" r="5.5"/><path d="m15 15 4 4"/></svg>${search}</label><button type="button" id="library-refinement-toggle" aria-controls="library-refinement-fields" aria-expanded="${libraryRefinementsOpen}">筛选${activeFilters?` <span>${activeFilters}</span>`:''}</button><button type="button" id="movie-library-management" aria-controls="movie-library-management-panel" aria-expanded="${libraryManagementOpen}">管理</button></div>
+ const toolbar=movie?`<div class="movie-table-toolbar"><span class="movie-table-count">${showTrash?'回收站 · ':''}${entries.length} ${entries.some(w=>w.episode)?'条':'部'}</span><label class="movie-table-search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="10.5" cy="10.5" r="5.5"/><path d="m15 15 4 4"/></svg>${search}</label><button type="button" id="library-refinement-toggle" aria-controls="library-refinement-fields" aria-expanded="${libraryRefinementsOpen}">筛选${activeFilters?` <span>${activeFilters}</span>`:''}</button><button type="button" id="movie-library-management" aria-controls="movie-library-management-panel" aria-expanded="${libraryManagementOpen}">管理</button></div>
  <div class="movie-table-options" id="library-refinement-fields" ${libraryRefinementsOpen?'':'hidden'}>${stateFilters}${filters}</div>
  <div class="movie-table-options movie-table-management" id="movie-library-management-panel" ${libraryManagementOpen?'':'hidden'}>${management}</div>`:
  `<div class="tools">${stateFilters}${search}<span class="spacer"></span><div class="library-refinements${libraryRefinementsOpen?' is-open':''}"><button type="button" id="library-refinement-toggle" class="secondary library-refinement-toggle" aria-controls="library-refinement-fields" aria-expanded="${libraryRefinementsOpen}">筛选</button><div class="library-refinement-fields" id="library-refinement-fields">${filters}<span class="tools-actions">${management}</span></div></div></div>`;
@@ -1595,25 +1786,30 @@ function libraryTable(entries,visibleColumns){
   <colgroup>${selectMode?'<col style="width:36px">':''}${visibleColumns.map(([, ,width])=>`<col style="width:${width}px">`).join('')}</colgroup>
   <thead role="rowgroup"><tr role="row">${selectMode?'<th scope="col" role="columnheader">选</th>':''}${visibleColumns.map(([key,label])=>
    `<th scope="col" role="columnheader">${key==='title'?(page==='movie'?'片名':page==='book'?'书名':'游戏'):esc(label)}</th>`).join('')}</tr></thead>
-  <tbody role="rowgroup">${entries.map(work=>`<tr role="row">
+  <tbody role="rowgroup">${entries.map(work=>`<tr role="row"${work.session?` data-session="${esc(work.session.id)}"`:''}>
    ${selectMode?`<td role="cell" data-library-cell="select"><label><input type="checkbox" data-select-work="${esc(work.id)}" aria-label="选择${esc(work.title)}" ${selected.has(work.id)?'checked':''}></label></td>`:''}
    ${visibleColumns.map(([key,label])=>`<td role="cell" data-library-cell="${key}"${key==='title'?' class="name-cell"':''}>
     ${['year','dates','puppy','jammy'].includes(key)?`<span class="library-cell-label">${key==='puppy'||key==='jammy'?key:esc(label)}</span>`:''}${libraryCell(work,key)}</td>`).join('')}</tr>`).join('')}</tbody>
  </table></div>`;
 }
 function libraryCell(w,key){
- if(key==='title')return `<button class="work-name" data-work="${esc(w.id)}">${esc(w.title)}<span class="original-name">${esc(w.en)}</span></button>`;
+ if(key==='title'){
+  const suffix=w.episode?' '+w.episode:w.dates?' · 未标集数':'';
+  return `<button class="work-name" data-work="${esc(w.id)}">${esc(w.title+suffix)}<span class="original-name">${esc(w.en)}</span></button>`;
+ }
  const btn=(value,extra='',eventId='')=>`<button type="button" class="cell-button ${extra}" data-edit-cell="${esc(w.id)}"${eventId?' data-cell-event="'+esc(eventId)+'"':''}>${value}</button>`;
  if(key==='dates'){
-  const dates=visibleEvents().filter(e=>e.workId===w.id).sort((a,b)=>a.date.localeCompare(b.date));
-  return dates.map(e=>btn((e.date?e.date.slice(5):eventDateLabel(e))+episodeText(e)+(e.state==='plan'?' ○':''),'cell-date',e.id)).join('、')||'<span class="muted">—</span>';
+  const dates=w.dates||visibleEvents().filter(e=>e.workId===w.id).sort((a,b)=>a.date.localeCompare(b.date));
+  const shown=w.session?dates.filter((e,i)=>!e.date||i===dates.findLastIndex(d=>d.date===e.date&&d.state===e.state)):dates;
+  return shown.map(e=>btn((e.date?e.date.slice(5):eventDateLabel(e))+(w.session?'':episodeText(e))+(e.state==='plan'?' ○':''),'cell-date',e.id)).join('、')||'<span class="muted">—</span>';
  }
+ if(key==='status'&&w.session)return btn('<span class="badge '+w.status+'">'+(w.session.state==='done'?'看过':'想看')+'</span>','',w.session.id);
  if(key==='status')return btn(`<span class="badge ${w.status}">${statusLabel(w.kind,w.status)}${w.finished?' · 已结束':''}</span>`);
  if(key==='puppy'||key==='jammy'){
-  const r=w.reviews[key];
+  const r=w.reviews[key]||{};
   if(r.hidden)return '<span class="cell-readonly muted">待揭晓</span>';
   const value=r.score!=null?scoreChip(key,hallScore(r)):'—';
-  const score=key===person?btn(value,r.score==null?'empty-score':''):`<span class="cell-readonly">${value}</span>`;
+  const score=key===person?btn(value,r.score==null?'empty-score':'',w.session?.id):`<span class="cell-readonly">${value}</span>`;
   const note=r.note?.trim();
   return score+(note?`<details class="cell-note"><summary><span>${esc(note)}</span></summary></details>`:'');
  }
@@ -1627,6 +1823,13 @@ function cellSpec(work,key,eventId){
  if(key==='dates'){
   const event=state.events.find(e=>e.id===eventId&&e.workId===work.id&&!e.deleted);
   return event&&{value:event.date,type:'date',event};
+ }
+ if(eventId&&(key===person||key==='status')){
+  const session=state.events.find(e=>e.id===eventId&&e.workId===work.id&&!e.deleted);
+  if(!session)return;
+  if(key==='status')return {session,value:session.state,options:[['plan','想看'],['done','看过']]};
+  const review=session.reviews?.[person]||{};
+  return {session,review,value:String(review.score??''),score:true};
  }
  if(key===person)return {value:String(work.reviews[person].score??''),score:true};
  if(key==='status')return {value:work.status,options:choices(workStatuses(work.kind),s=>statusLabel(work.kind,s))};
@@ -1643,8 +1846,11 @@ function cellPatch(work,key,spec,value,note){
  if(spec.score){
   if(value&&!/^(?:10(?:\.0)?|[0-9](?:\.\d)?)$/.test(value))throw Error('请输入 0–10 分，最多一位小数');
   if(work.reveal&&(!value||!note.trim()))throw Error('请填写评分和感想');
-  return ['reviews',work.id,reviewPayload(work,{score:value,note},work.reviews[person].version)];
+  const payload=reviewPayload(work,{score:value,note},(spec.review||work.reviews[person]).version);
+  if(spec.session)payload.eventId=spec.session.id;
+  return ['reviews',work.id,payload];
  }
+ if(spec.session)return ['events',spec.session.id,{version:spec.session.version,state:value}];
  if(key==='year'&&value&&(!/^\d{4}$/.test(value)||Number(value)<1000||Number(value)>2100))throw Error('请输入 1000–2100 年');
  return ['works',work.id,{version:work.version,[key]:value}];
 }
@@ -1659,6 +1865,23 @@ document.addEventListener('click',event=>{
  const actions=cell.querySelectorAll('[data-edit-cell]');
  if(actions.length===1)editLibraryCell(actions[0]);
 });
+function settleReviewCell(cell,height){
+ const result=document.createElement('div');
+ result.className='cell-review-result';
+ for(const node of [...cell.children])if(!node.matches('.library-cell-label'))result.append(node);
+ cell.append(result);
+ const easing='cubic-bezier(.22,1,.36,1)';
+ const end=result.getBoundingClientRect().height;
+ const fold=result.animate([{height:height+'px'},{height:end+'px'}],{duration:360,easing});
+ const chip=result.querySelector('.movie-card-score')||result.querySelector('.cell-button');
+ chip?.animate([
+  {opacity:.3,transform:'translateY(4px) scale(.91)'},
+  {opacity:1,transform:'translateY(0) scale(1.05)',offset:.56},
+  {opacity:1,transform:'none'}
+ ],{duration:370,easing:'cubic-bezier(.3,.85,.35,1)'});
+ result.querySelector('.cell-note')?.animate([{opacity:0,transform:'translateY(5px)'},{opacity:1,transform:'none'}],{duration:280,delay:65,fill:'backwards',easing});
+ fold.onfinish=()=>result.classList.remove('cell-review-result');
+}
 function editLibraryCell(button){
  if(activeCell&&!activeCell.box.isConnected)activeCell=null;
  if(!button.isConnected||busy)return;
@@ -1678,14 +1901,14 @@ function editLibraryCell(button){
  const box=document.createElement('div');
  box.className='cell-editor';
  const attrs=`class="cell-input" aria-label="${esc(columns.find(c=>c[0]===key)[1])}"`;
- const review=spec.score?work.reviews[person]:null;
+ const review=spec.score?(spec.review||work.reviews[person]):null;
  const submit=spec.score;
  const action=work.reveal?'提交评价':'保存评价';
- box.innerHTML=(spec.options?`<select ${attrs}>${spec.options.map(([v,label])=>`<option value="${esc(v)}">${esc(label)}</option>`).join('')}</select>`:
+ box.innerHTML=(submit?`<label class="cell-score-field"><span>评分</span><input ${attrs} type="text" maxlength="4" inputmode="decimal" placeholder="—"><span aria-hidden="true">/ 10</span></label>`:spec.options?`<select ${attrs}>${spec.options.map(([v,label])=>`<option value="${esc(v)}">${esc(label)}</option>`).join('')}</select>`:
   `<input ${attrs} type="${spec.type||'text'}" maxlength="${key==='year'||spec.score?4:200}" inputmode="${key==='year'?'numeric':spec.score?'decimal':'text'}">`)+
   (submit?'<textarea aria-label="感想" rows="2" maxlength="2000" placeholder="感想"></textarea><span class="cell-actions"><button type="button" class="cell-submit" aria-label="'+action+'" title="'+action+'"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m4 10 4 4 8-8"/></svg></button><button type="button" class="cell-cancel" aria-label="取消" title="取消"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 5l10 10M15 5 5 15"/></svg></button></span>':'')+
   '<small role="alert"></small>';
- const field=box.firstElementChild,error=box.querySelector('small'),note=box.querySelector('textarea');
+ const field=box.querySelector('.cell-input'),error=box.querySelector('small'),note=box.querySelector('textarea');
  field.value=spec.value;
  if(note)note.value=review.note||'';
  const row=cell.closest('tr');
@@ -1701,14 +1924,26 @@ function editLibraryCell(button){
   activeCell=null;
   if(!box.isConnected)return;
   if(saved){
-   const updated=state.works.find(w=>w.id===work.id);
-   const changed=[key];
-   if(spec.event)changed.push('status');
+   const height=submit&&box.animate&&!reducedMotion()?box.getBoundingClientRect().height:0;
+   const source=state.works.find(w=>w.id===work.id);
+   const updated=row.dataset?.session?movieRows([source]).find(w=>w.dates?.some(e=>e.id===row.dataset.session)):source;
+   if(!updated)return;
+   if(updated.session)row.dataset.session=updated.session.id;
+   const changed=updated.session&&['dates','status'].includes(key)?['dates','status','puppy','jammy']:[key];
+   if(updated.session&&['genre','type','year','language'].includes(key)){
+    for(const other of document.querySelectorAll('tr[data-session]')){
+     if(other===row||!other.querySelector('[data-work="'+work.id+'"]'))continue;
+     const td=other.querySelector('[data-library-cell="'+key+'"]');
+     if(td)td.innerHTML=(td.querySelector('.library-cell-label')?.outerHTML||'')+libraryCell(updated,key);
+    }
+   }
+   if(spec.event&&!updated.session)changed.push('status');
    if(submit&&work.reveal)changed.push(person==='puppy'?'jammy':'puppy');
    for(const k of changed){
     const td=row.querySelector('[data-library-cell="'+k+'"]');
     if(td)td.innerHTML=(td.querySelector('.library-cell-label')?.outerHTML||'')+libraryCell(updated,k);
    }
+   if(height)settleReviewCell(cell,height);
   }else cell.innerHTML=original;
   if(editor.next?.isConnected)return editLibraryCell(editor.next);
   if(saved&&spec.event){
@@ -1724,6 +1959,7 @@ function editLibraryCell(button){
   try{
    const [resource,id,body]=cellPatch(work,key,spec,field.value,note?.value??review?.note??'');
    editor.pending=true;
+   error.textContent='';
    box.setAttribute('aria-busy','true');
    field.disabled=true;
    if(note)note.disabled=true;
@@ -1731,6 +1967,13 @@ function editLibraryCell(button){
    await api('/api/'+resource+'/'+encodeURIComponent(id),'PATCH',body);
    if(owner!==person)return;
    await refresh(false);
+   if(owner!==person)return;
+   if(submit&&box.isConnected&&box.animate&&!reducedMotion()){
+    box.dataset.saved='true';
+    const exit=box.animate([{opacity:1},{opacity:0,transform:'translateY(-2px)'}],
+     {duration:150,easing:'cubic-bezier(.55,0,1,.45)',fill:'forwards'});
+    await exit.finished.catch(()=>{});
+   }
    if(owner===person)close(true,focus);
   }catch(err){
    editor.pending=false;
@@ -2093,7 +2336,9 @@ document.addEventListener('click',event=>{const b=event.target.closest('button')
  if(b.hasAttribute('data-close-dialog'))return $('#modal').close();
  if(b.hasAttribute('data-paste-files'))return pasteFiles(b);
  if(b.id==='pick-avatar')return $('#avatar-file').click();
- if(b.id==='day-note-open'||b.dataset.noteDates)return openNotes(b.dataset.noteDates);
+ if(b.hasAttribute('data-chat-close'))return closeAxisChat(true);
+ if(b.dataset.noteDates)return showAxisChat(b);
+ if(b.id==='day-note-open')return openNotes();
  if(b.id==='remove-day-note')return saveDayNote($('#note-form'),true);
  if(b.dataset.posterPicker)return openPosterPicker(b.dataset.posterPicker);
  if(b.id==='poster-paste')return pastePoster();
