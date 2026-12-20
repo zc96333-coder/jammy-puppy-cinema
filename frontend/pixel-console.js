@@ -14,7 +14,8 @@
   return items.slice(0,active+1).map((item,i)=>'<button type="button" class="'+(i===active?'console-step-port is-active':'console-step-crumb is-complete')+'" data-composer="back" data-value="'+text(item.value)+'" aria-current="'+(i===active?'step':'false')+'"><i aria-hidden="true"></i><span>'+ (i===active?item.label+'<small>'+text(item.note)+'</small>':text(item.note))+'</span></button>').join('');
  }
  const channelsHTML=(active,labels,artwork)=>'<nav class="console-channel-bus" aria-label="活动通道"><h3 class="console-channel-heading"'+(active?' hidden':'')+'>做什么？</h3>'+['movie','book','game','other','punishment'].map(kind=>'<button type="button" class="console-channel" data-composer="kind" data-value="'+kind+'" aria-pressed="'+(kind===active)+'"'+(active&&kind!==active?' hidden':'')+'><span class="console-port" aria-hidden="true">'+artwork({kind})+'</span><span>'+labels[kind]+'</span><i class="console-port-light" aria-hidden="true"></i></button>').join('')+'<button type="button" class="console-change-channel" data-composer="back" data-value="category"'+(!active?' hidden':'')+'>更换</button></nav><svg class="console-channel-link" aria-hidden="true"><path pathLength="100"/></svg>';
- window.CinemaConsole={shouldSwitch,channelsHTML,stepsHTML,stepIndex,parcelTiles};
+ const parcelOnly=typeof document!=='undefined'&&document.currentScript?.hasAttribute('data-parcel-only');
+ if(!parcelOnly)window.CinemaConsole={shouldSwitch,channelsHTML,stepsHTML,stepIndex,parcelTiles};
  if(typeof document==='undefined')return;
  const root=document.querySelector('#main');if(!root)return;
  const reduced=window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -36,7 +37,11 @@
   let motion;try{motion=node.animate(frames,{duration,delay,easing,fill:'both'});}catch(error){reportParcel('动画报错：'+error.message);throw error;}parcelMotions.add(motion);
   Promise.resolve(motion.finished).then(()=>parcelMotions.delete(motion),()=>parcelMotions.delete(motion));return motion;
  }
- function parcelIcon(kind){return window.CinemaPixel?.icon?.(({movie:'film',book:'book',game:'game',other:'other',punishment:'gift'})[kind]||'other')||'';}
+ function parcelIcon(kind){
+  if(parcelOnly&&typeof categoryArtwork==='function')return categoryArtwork(kind);
+  const icon=({movie:'film',book:'book',game:'game',other:'journal',punishment:'gift'})[kind]||'journal';
+  return window.CinemaPixel?.icon?.(icon)||'';
+ }
  function clearHold(drag){drag.card.classList.remove('is-plan-holding');drag.charge?.remove();drag.charge=null;for(const m of drag.chargeMotions||[])m.cancel?.();drag.chargeMotions=[];}
  const planDragUI={
   report:reportParcel,
@@ -97,6 +102,7 @@
    }finally{ghost.remove();parcels.delete(ghost);}
   }
  };
+ if(parcelOnly){window.CinemaPlanDragUI=planDragUI;return;}
  window.CinemaConsole.planDragUI=planDragUI;
  const pixelJobs=new Set();let transitionId=0;
  function cancelPixels(){for(const job of [...pixelJobs])job.cancel();}

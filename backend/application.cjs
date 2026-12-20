@@ -61,18 +61,21 @@ function createApplication({repository,seed,env=process.env,metadata={}}){
    const eventImages=u.pathname.match(/^\/api\/events\/([^/]+)\/images(?:\/([a-f0-9-]+))?$/);
    if(eventImages){
     const id=decodeURIComponent(eventImages[1]),imageId=eventImages[2];
+    if(method==='DELETE'&&imageId)return json(service.removeRecordImage('events',id,imageId,person));
     if(method==='POST'&&!imageId)return json(service.uploadEventImage(id,b,person),201);
     if(method==='GET'&&imageId)return new Response(service.readEventImage(id,imageId),{headers:{'Content-Type':'image/jpeg','Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}});
    }
    const gameImages=u.pathname.match(/^\/api\/games\/([^/]+)\/images(?:\/([a-f0-9-]+))?$/);
    if(gameImages){
     const id=decodeURIComponent(gameImages[1]),imageId=gameImages[2];
+    if(method==='DELETE'&&imageId)return json(service.removeRecordImage('games',id,imageId,person));
     if(method==='POST'&&!imageId)return json(service.uploadGameImage(id,b,person),201);
     if(method==='GET'&&imageId)return new Response(service.readGameImage(id,imageId),{headers:{'Content-Type':'image/jpeg','Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}});
    }
    const evidence=u.pathname.match(/^\/api\/demands\/([^/]+)\/evidence(?:\/([a-f0-9-]+))?$/);
    if(evidence){
     const id=decodeURIComponent(evidence[1]),imageId=evidence[2];
+    if(method==='DELETE'&&imageId)return json(service.removeEvidence(id,imageId,person));
     if(method==='POST'&&!imageId)return json(service.uploadEvidence(id,b,person),201);
     if(method==='GET'&&imageId)return new Response(service.readEvidence(id,imageId),{headers:{'Content-Type':'image/jpeg','Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}});
    }

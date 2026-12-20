@@ -1,3 +1,21 @@
 <!doctype html>
 <html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#ffffff"><title>jammy和puppy的电影院</title><link rel="stylesheet" href="life.css"><link rel="stylesheet" href="poster-hall.css"></head>
-<body><header class="shell-header"><a class="shell-brand" href="#schedule">jammy和puppy的电影院</a><nav class="shell-nav" aria-label="主导航"><button data-page="schedule">日程</button><button data-page="movie">影视</button><button data-page="daily">日常</button><button data-page="book">图书</button><button data-page="game">游戏</button><button data-page="punishment">惩罚</button><button data-page="stats">年度回顾</button></nav><div class="identity" id="identity"></div></header><div id="preview"></div><main id="main"><p class="muted">正在打开我们的记录…</p></main><footer class="shell-footer"><div class="data-actions"><button id="export-shared">导出当前可见数据</button><button id="import-old">迁移旧浏览器记录</button></div><span id="sync-status" class="live-status"></span></footer><dialog id="modal"></dialog><div id="toast" class="toast" role="status"></div><script src="film-metadata.js"></script><script src="timeline-engine.js"></script><script src="composer.js"></script><script src="life.js"></script></body></html>
+<body>
+<aside id="sidebar" class="sidebar" aria-label="网站导航">
+ <div class="sidebar-content">
+ <div class="sidebar-heading"><a class="sidebar-brand" href="#schedule">两人的电影院</a><button type="button" id="sidebar-collapse" data-sidebar-toggle aria-label="收起导航" aria-controls="sidebar" aria-expanded="true" data-sidebar-icon="sidebar"></button></div>
+ <nav class="sidebar-nav" aria-label="主导航"><button type="button" class="sidebar-link" data-page="schedule" data-sidebar-icon title="日程" aria-label="日程"><span>日程</span></button>
+<button type="button" class="sidebar-link" data-page="movie" data-sidebar-icon title="影视" aria-label="影视"><span>影视</span></button><div class="sidebar-views" hidden><button type="button" data-page="movie">表格</button><button type="button" data-page="movie/board">看板</button><button type="button" data-page="movie/posters">画廊</button></div>
+<button type="button" class="sidebar-link" data-page="daily" data-sidebar-icon title="日常" aria-label="日常"><span>日常</span></button>
+<button type="button" class="sidebar-link" data-page="book" data-sidebar-icon title="图书" aria-label="图书"><span>图书</span></button>
+<button type="button" class="sidebar-link" data-page="game" data-sidebar-icon title="游戏" aria-label="游戏"><span>游戏</span></button>
+<button type="button" class="sidebar-link" data-page="punishment" data-sidebar-icon title="惩罚" aria-label="惩罚"><span>惩罚</span></button>
+<button type="button" class="sidebar-link" data-page="stats" data-sidebar-icon title="年度回顾" aria-label="年度回顾"><span>年度回顾</span></button>
+<button type="button" id="sidebar-more" data-sidebar-icon="more" aria-label="更多功能" aria-controls="sidebar-tools" aria-expanded="false"></button></nav>
+ <div id="sidebar-tools" class="sidebar-tools"><div class="sidebar-tools-content">
+ <button type="button" class="sidebar-add add-button" data-sidebar-add data-sidebar-icon="plus" aria-label="新增" title="新增"></button>
+ <div class="sidebar-search"><button type="button" class="sidebar-search-expand" data-sidebar-search-open data-sidebar-icon="search" aria-label="搜索作品" title="搜索作品"></button><input id="sidebar-search" type="search" aria-label="搜索作品" placeholder="搜索作品" autocomplete="off"><div id="sidebar-results" aria-label="作品搜索结果" hidden></div></div>
+ <div class="identity" id="identity"></div>
+ </div></div>
+ </div>
+</aside><div id="preview"></div><main id="main"><p class="muted">正在打开我们的记录…</p></main><footer class="shell-footer"><div class="data-actions"><button id="export-shared">导出当前可见数据</button><button id="import-old">迁移旧浏览器记录</button></div><span id="sync-status" class="live-status"></span></footer><dialog id="modal"></dialog><div id="toast" class="toast" role="status"></div><script src="film-metadata.js"></script><script src="timeline-engine.js"></script><script src="composer.js"></script><script src="pixel-console.js" data-parcel-only></script><script src="life.js"></script></body></html>

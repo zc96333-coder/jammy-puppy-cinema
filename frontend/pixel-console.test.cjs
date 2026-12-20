@@ -1,13 +1,17 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
 const read=file=>fs.readFileSync(__dirname+'/'+file,'utf8');
-test('the standalone gesture module is not loaded by the application',()=>{
- assert.doesNotMatch(read('index.html'),/pixel-console/);
+test('the application loads pixel gestures without enabling the alternate console',()=>{
+ assert.match(read('index.html'),/src="pixel-console\.js" data-parcel-only/);
+ const window={matchMedia:()=>({matches:false})};
+ vm.runInNewContext(read('pixel-console.js'),{window,document:{currentScript:{hasAttribute:key=>key==='data-parcel-only'},querySelector:()=>({})}});
+ assert.equal(window.CinemaConsole,undefined);
+ assert.equal(typeof window.CinemaPlanDragUI.pick,'function');
  assert.doesNotMatch(read('pixel-console.js'),/fetch\(|XMLHttpRequest/);
 });
 test('category-to-form never requests a second console surface expansion',()=>{
  const ctx=vm.createContext({window:{}});vm.runInContext(read('pixel-console.js'),ctx);
  const {shouldSwitch}=ctx.window.CinemaConsole;assert.equal(shouldSwitch(null,'plans'),false);assert.equal(shouldSwitch('plans','create'),true);assert.equal(shouldSwitch('create','create'),false);assert.equal(shouldSwitch('create','plans'),true);
- const composer=read('composer.js');assert.match(composer,/duration:540/);assert.match(composer,/One real surface, one geometry animation/);
+ const composer=read('composer.js');assert.match(composer,/terminal\(\)\.connect\(kind\)/);assert.doesNotMatch(composer,/composer-deck|duration:540/);
 });
 test('five fixed channels expose real composer actions with one selected state',()=>{
  const ctx=vm.createContext({window:{}});vm.runInContext(read('pixel-console.js'),ctx);
