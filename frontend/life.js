@@ -2646,12 +2646,6 @@ function openYearGift(){
  window.YearGift.open({events:visibleEvents(),works:state.works,demands:state.demands,person,personPoster,gameImagesForEvent});
 }
 function renderStats(){
- if(window.YearGift){
-  page='schedule';
-  history.replaceState(null,'','#schedule');
-  render();
-  return openYearGift();
- }
  const year=new Date().getFullYear(),events=visibleEvents().filter(e=>e.state==='done'&&e.date.startsWith(String(year))),works=state.works.filter(w=>!w.deleted),unique=new Set(events.map(e=>e.workId).filter(Boolean));$('#main').innerHTML=heading('stats',year+' 年度回顾')+`<div class="stats-grid">${[['已做记录',events.length],['一起做过',events.filter(e=>e.participants===3).length],['不同作品',unique.size],['完成要求',state.demands.filter(d=>d.state==='done'&&d.completedAt?.startsWith(String(year))).length]].map(([label,n])=>`<section class="stat-panel"><span class="muted">${label}</span><strong>${n}</strong></section>`).join('')}</div><h3>每个月留下的记录</h3><div class="stats-bars">${Array.from({length:12},(_,i)=>{const count=events.filter(e=>Number(e.date.slice(5,7))===i+1).length;return `<div class="bar"><span>${count}</span><i style="height:${Math.max(2,count*12)}px"></i>${i+1}月</div>`;}).join('')}</div><div class="summary">${['movie','book','game','other'].map(k=>`<span><span class="category-inline-icon" aria-hidden="true">${categoryArtwork(k)}</span> ${labels[k]} ${events.filter(e=>e.kind===k).length} 次</span>`).join('')}</div><h3 class="section-heading">我们给过的评分</h3><div class="punishment-balance">${['puppy','jammy'].map(p=>{const scores=works.map(w=>w.reviews[p]).filter(r=>!r.hidden&&r.score!=null);return `<section class="balance-panel"><div><h3>${p}</h3><p>${scores.length} 个可见评分</p></div><div class="number">${scores.length?(scores.reduce((n,r)=>n+r.score,0)/scores.length).toFixed(1):'—'}</div></section>`;}).join('')}</div><h3 class="section-heading">这一年的作品</h3>${works.filter(w=>unique.has(w.id)).map(w=>`<div class="plan-row"><span class="category-inline-icon" aria-hidden="true" style="color:${colors[w.kind]}">${eventArtwork(w)}</span><button class="title" data-work="${w.id}">${esc(w.title)}</button><span class="muted">${labels[w.kind]}</span></div>`).join('')}`;}
 let modalReturnFocus=null;
 // Animate only creation flows. Never delay showing a dialog or moving focus.

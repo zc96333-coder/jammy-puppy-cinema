@@ -1642,3 +1642,20 @@ test('focus and timer refresh leave expanded notes in place even if opened durin
  await h.run('backgroundRefresh()');
  assert.equal(h.run('paints'),1);
 });
+
+test('annual statistics and the Christmas gift stay independent',t=>{
+ const h=harness(t);
+ const html=fs.readFileSync(__dirname+'/index.html','utf8');
+ assert.match(html,/data-page="stats"[^>]*><span>年度回顾<\/span>/);
+ assert.match(html,/id="year-gift"[^>]*aria-haspopup="dialog"/);
+ let opened=0;
+ h.context.window.YearGift={open(){opened++;}};
+ h.run("page='stats';render()");
+ assert.equal(opened,0);
+ assert.match(h.main(),/每个月留下的记录/);
+ const stats=h.main();
+ h.run('openYearGift()');
+ assert.equal(opened,1);
+ assert.equal(h.run('page'),'stats');
+ assert.equal(h.main(),stats);
+});

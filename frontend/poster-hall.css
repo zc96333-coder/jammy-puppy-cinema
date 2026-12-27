@@ -1117,12 +1117,12 @@ body.sidebar-compact{--sidebar-width:64px}
  .sidebar .account-button>span:not(.avatar){display:none}
  .sidebar .account-dropdown{inset:calc(100% + 5px) 0 auto auto;z-index:3}
  .sidebar-nav{
-  position:relative;isolation:isolate;grid-template-columns:repeat(8,minmax(0,1fr));gap:0;
+  --nav-items:9;position:relative;isolation:isolate;grid-template-columns:repeat(var(--nav-items),minmax(0,1fr));gap:0;
   height:50px;align-content:center;margin-inline:6px;overflow:visible;
  }
  .sidebar-nav::before{
   content:"";position:absolute;pointer-events:none;
-  left:calc((var(--sidebar-selection,0) + .5) * 12.5%);top:9px;translate:-50% 0;
+  left:calc((var(--sidebar-selection,0) + .5) * 100% / var(--nav-items));top:9px;translate:-50% 0;
   width:clamp(32px,10vw,48px);height:32px;border-radius:12px;background:#e9e8e4;
   opacity:0;transition:left 260ms cubic-bezier(.2,0,0,1),opacity 150ms ease;
  }
