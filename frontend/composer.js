@@ -13,11 +13,21 @@ const LifeComposer=(()=>{
  }
  function cancelPick(){choosing=false;document.querySelector('.composer-closing')?.remove?.();document.querySelector('.composer-panel')?.getAnimations?.().forEach(a=>a.cancel());document.querySelectorAll('.composer-panel > *').forEach(el=>el.getAnimations?.().forEach(a=>a.cancel()));}
  function leave(){capture();cancelPick();searchAbort?.abort();searchSequence++;tab='plans';}
- function start(date=null){
-  if(draft?.saving)return;cancelPick();capture();tab='create';hideEventHover(true);
+ function start(date=null,{fromAxis=false}={}){
+  if(draft?.saving)return;
+  if(fromAxis&&draft?.kind&&isOpen()){
+   if(date!==draft.values.date)toast('草稿日期未变，可在下方修改');
+   document.querySelector('#schedule-plans')?.scrollIntoView?.({behavior:reducedMotion()?'auto':'smooth',block:'nearest'});
+   return;
+  }
+  const resuming=draft?.kind&&!isOpen();
+  cancelPick();capture();tab='create';hideEventHover(true);
   if(!draft)draft={kind:null,step:'category',values:{date:date||'',dateIntent:date?'dated':'unsure',count:'1',owner:person},people:3,state:'plan',link:null,source:null,action:null,requestId:null};
   if(terminal())draft.people=3;
-  if(date){draft.values.date=date;draft.values.dateIntent='dated';}render(document.querySelector('#schedule-plans'),true);
+  // A timeline shortcut can start a new record, but must not silently redate a paused draft.
+  if(date&&!resuming){draft.values.date=date;draft.values.dateIntent='dated';}
+  render(document.querySelector('#schedule-plans'),true);
+  if(resuming&&date&&date!==draft.values.date)toast('已继续草稿，日期保留为'+timingLabel());
   document.querySelector('#schedule-plans')?.scrollIntoView?.({behavior:reducedMotion()?'auto':'smooth',block:'nearest'});
  }
  document.addEventListener('keydown',advanceNameOnEnter);
@@ -33,10 +43,11 @@ const LifeComposer=(()=>{
  const button=(action,label,value='')=>'<button type="button" data-composer="'+action+'" data-value="'+esc(value)+'">'+label+'</button>';
  const entryStep=kind=>kind==='punishment'?'punishment-action':['movie','other'].includes(kind)?'name':'work';
  const futurePlan=()=>draft.kind!=='punishment'&&(draft.values.date?draft.values.date>today():draft.values.dateIntent==='future');
+ const reviewAllowed=()=>draft.kind==='other'?!futurePlan():quickReviewAvailable(draft.values.date,draft.state);
  function syncTimingReview(){
   const review=document.querySelector('.composer-confirm .composer-review');
   if(!review)return;
-  review.hidden=futurePlan();
+  review.hidden=!reviewAllowed();
   review.querySelectorAll?.('input,textarea').forEach(input=>input.disabled=review.hidden);
  }
  function updateTiming(date,intent,status){
@@ -96,7 +107,7 @@ const LifeComposer=(()=>{
     for(const file of draft.files)dt.items.add(file);
     input.files=dt.files;
     previewAttachments(input);
-    if(draft.imageJob){quickImageJobs.set(input.form,draft.imageJob);input.disabled=true;}
+    if(draft.imageJob){quickImageJobs.set(input.form,draft.imageJob);lockImageRetry(input.form);}
    }
   }
   if(kind)setStep(draft.step,false);
@@ -309,8 +320,10 @@ const LifeComposer=(()=>{
   // 详情页顶部就是「评分与感受」，不再另起一块「这次的感想」；日常类没有评价栏，仍记在日程上。
   const planned=futurePlan();
   const data={kind:draft.kind,date:v.date,dateIntent:v.date?'dated':v.dateIntent||'unsure',participants:3,state:planned?'plan':draft.state,note:!planned&&draft.kind==='other'?(v.note||'').trim():''};
-  if(!planned&&draft.kind!=='other'&&v.reviewScore!=null&&v.reviewScore!=='')data.reviewScore=v.reviewScore;
-  if(!planned&&draft.kind!=='other'&&v.note?.trim())data.reviewNote=v.note.trim();
+  if(draft.kind!=='other'&&reviewAllowed()){
+   if(v.reviewScore!=null&&v.reviewScore!=='')data.reviewScore=v.reviewScore;
+   if(v.note?.trim())data.reviewNote=v.note.trim();
+  }
   if(draft.kind==='movie'&&v.episode)data.episode=Number(v.episode);
   if(v.workId)data.workId=v.workId;else if(draft.kind==='other')data.title=v.title;else{data.workTitle=v.workTitle;for(const key of ['en','year','director','genre','language','country','type'])data[key]=v[key];if(draft.link)data.douban={id:draft.link.id,rating:draft.link.rating??null,checkedAt:draft.link.checkedAt||'',ratingNote:draft.link.notice||'豆瓣资料快照，非实时'};if(draft.source?.nameSourceUrl)data.nameSourceUrl=draft.source.nameSourceUrl;}return data;
  }
@@ -318,7 +331,7 @@ const LifeComposer=(()=>{
   if(!draft||draft.saving||busy)return;
   if(terminal()?draft.step!=='date'||!draft.timingChosen:draft.step!=='confirm')return;capture();
   const score=form.elements?.reviewScore;
-  if(!futurePlan()&&score&&!score.reportValidity())return;
+  if(reviewAllowed()&&score&&!score.reportValidity())return;
   const episode=form.elements?.episode;
   if(episode&&!episode.reportValidity())return;
   const needsName=!(draft.values.workId||draft.kind==='punishment'&&draft.action==='grant');

@@ -1,0 +1,167 @@
+#year-gift{width:46px;justify-content:center;padding:0}
+#year-gift svg{width:30px;height:30px;overflow:visible}
+#year-gift .ribbon{transform-origin:50% 48%;transition:transform .25s cubic-bezier(.23,1,.32,1)}
+@media(max-width:900px){#year-gift{width:100%}#year-gift svg{width:25px;height:25px}}
+@media(hover:hover) and (prefers-reduced-motion:no-preference){#year-gift:hover .ribbon{transform:translateY(-9px) rotate(-10deg)}}
+html:has(#year-book[open]){overflow:hidden}
+#year-book{
+ --cream:#fff4d9;--gold:#ffd58c;--night:#0b2037;--out:cubic-bezier(.23,1,.32,1);--travel:cubic-bezier(.77,0,.175,1);
+ position:fixed;inset:0;margin:auto;padding:0;border:0;border-radius:0;max-width:none;max-height:none;width:100%;height:100dvh;
+ color:var(--cream);background:var(--night);overflow:hidden;font:16px/1.55 system-ui,sans-serif;text-align:center;
+}
+#year-book::backdrop{background:#081727b0}
+#year-book :is(h1,h2,h3,p,figure){padding:0;margin:0;color:inherit}
+#year-book :is(button,select){border:none;box-shadow:none;color:inherit;cursor:pointer;background:none;padding:0;min-width:0;min-height:0;margin:0;font:inherit}
+#year-book :focus-visible{outline:2px solid var(--gold);outline-offset:3px}
+#year-book header{position:absolute;inset:max(18px,env(safe-area-inset-top)) 4% auto;display:flex;align-items:center;justify-content:space-between;pointer-events:none;z-index:6}
+#year-book header :is(select,button){pointer-events:auto;background:#071b3280;backdrop-filter:blur(12px);border-radius:32px;height:42px;border:1px solid #fff3;color:var(--cream)}
+#year-book header select{padding:0 12px;font-size:15px;font-weight:600;color-scheme:dark}
+#year-book header button{width:42px;font-size:26px;line-height:1}
+#year-book nav{position:absolute;right:1%;top:50%;transform:translateY(-50%);display:grid;z-index:5}
+#year-book nav button{width:32px;height:26px;display:grid;place-items:center}
+#year-book nav button:before{content:"";width:6px;height:6px;background:currentColor;opacity:.45;border-radius:100%}
+#year-book nav [aria-current=true]:before{opacity:1;transform:scale(1.5);box-shadow:0 0 0 3px #fff3}
+#year-book .y-scroll{position:relative;overflow:auto;height:100%;overscroll-behavior:contain;scroll-snap-type:y proximity;scrollbar-width:none;outline:0}
+#year-book section{min-height:100%;position:relative;display:grid;align-items:center;justify-items:center;overflow:clip;scroll-snap-align:start;isolation:isolate}
+#year-book .y-hero{height:100%;background:radial-gradient(ellipse at 50% 100%,#6996a3,transparent 50%),linear-gradient(#091930,#102d46 46%,#37667a 85%)}
+.y-land,.y-sky,.y-snow,.y-snow i{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.y-land{top:auto;height:41%}
+.y-sky i{position:absolute;color:#ffde9c;font:20px Georgia}
+.y-sky b{position:absolute;top:13%;left:18%;width:clamp(35px,5vw,88px);aspect-ratio:1;border-radius:50%;box-shadow:-12px 9px 0 #ffe6ac;transform:rotate(-12deg);filter:drop-shadow(0 0 25px #ffe6ac66)}
+.y-snow i{height:200%;background-size:100% 50%;opacity:.5}
+.y-snow i:nth-child(2){opacity:.33}
+.y-snow i:nth-child(3){opacity:.22}
+.y-copy{position:absolute;top:34%;transform:translateY(-50%);width:100%;pointer-events:none}
+.y-kicker{font:600 clamp(10px,1vw,14px)/1.4 system-ui;letter-spacing:.35em;color:var(--gold)}
+.y-kicker em{font-style:normal;margin:0 10px}
+#year-book h1{display:flex;justify-content:center;font:700 min(26vw,27svh,290px)/1 Georgia,serif;letter-spacing:-.065em;padding-right:.07em;margin:1.5vh 0 2.8vh;text-shadow:0 .02em #dfb379,0 .08em .3em #031d39}
+#year-book h1 span{position:relative;display:block}
+.y-hat{position:absolute;width:.7em;right:-.24em;top:-.035em;rotate:18deg}
+#year-book h2{font-size:clamp(30px,5vw,72px);font-weight:800;line-height:1.18;letter-spacing:-.045em;margin:20px 0 5vh}
+#year-book .y-copy h2{font-size:clamp(22px,min(4.8vh,6.5vw),54px);margin:0 0 1.6vh}
+#year-book .y-copy p{font-size:clamp(13px,1.45vw,19px);opacity:.85}
+#year-book .y-down{display:grid;justify-items:center;gap:6px;position:absolute;bottom:max(18px,4vh);font-size:13px;letter-spacing:.14em;text-shadow:0 1px 5px #071c2e;color:white;background:#0a274bb3;padding:10px 22px;border-radius:40px}
+.y-down svg{width:18px}
+.y-inner{width:min(88%,920px);min-width:0;padding:clamp(76px,10svh,120px) 0}
+#year-book section:not(.y-hero){grid-template-columns:100%;background:radial-gradient(ellipse at 50% 30%,var(--light),transparent 76%),var(--dark)}
+.y-ticket{--dark:#792433;--light:#be4740}
+.y-stub{max-width:740px;margin:auto;background:var(--cream);color:#702738;box-shadow:0 30px 75px #2e090d55;rotate:-3deg;border-radius:12px;padding:5%;text-align:left}
+.y-ticket-top,.y-ticket-end{display:flex;align-items:center;justify-content:space-between;gap:12px;letter-spacing:.07em;font-size:clamp(10px,1.4vw,15px)}
+.y-ticket-top b{font-size:1.45em}
+.y-totals{display:grid;grid-template-columns:repeat(4,1fr);margin:6% auto;text-align:center;font-size:clamp(12px,1.3vw,16px)}
+.y-totals strong,.y-averages strong{display:block;font:700 clamp(34px,7vw,88px)/1.2 Georgia,serif;font-variant-numeric:tabular-nums}
+.y-tear{border-top:2px dashed #70273855;margin:0 -5% 5%}
+.y-ticket-end i{width:26%;height:46px;background:repeating-linear-gradient(90deg,#52182b 0 2px,transparent 2px 6px,#52182b 6px 10px,transparent 10px 12px,#52182b 12px 13px,transparent 13px 16px)}
+.y-faves{--dark:#0b1a30;--light:#254462}
+.y-top,.y-pairs,.y-averages,.y-actions{display:flex;justify-content:center;gap:clamp(12px,3vw,40px)}
+.y-top article{width:29%;min-width:0}
+.y-top article>div{position:relative;display:grid;place-items:center;aspect-ratio:3/4;background:linear-gradient(145deg,#a6473c,#4b1933);border-radius:9px;box-shadow:0 18px 45px #020e23a6}
+.y-top article:nth-child(2)>div{background:linear-gradient(145deg,#4d907f,#173843)}
+.y-top article:nth-child(3)>div{background:linear-gradient(145deg,#986638,#482435)}
+.y-top article span{font-weight:800;font-size:clamp(15px,2vw,30px);padding:10%;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.y-top img,.y-snaps img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:inherit}
+.y-top b{position:absolute;left:-8%;top:-12%;font:italic 700 clamp(32px,6vw,86px)/1 Georgia;color:var(--gold);text-shadow:0 3px 10px #0005}
+#year-book .y-top h3{position:relative;margin:22px 0 4px;font-size:clamp(14px,2vw,22px);overflow-wrap:anywhere}
+#year-book small{opacity:.8}
+.y-grades{--dark:#103331;--light:#216455}
+.y-averages>div{width:40%}
+.y-averages>div:first-child,.y-pairs article div:nth-of-type(1){color:#bfddff}
+.y-averages>div:last-child,.y-pairs article div:nth-of-type(2){color:#ffd4ac}
+.y-averages strong{font-size:clamp(56px,10vw,110px)}
+.y-pairs{margin-top:5vh;text-align:left;flex-wrap:wrap}
+.y-pairs article{border-top:1px solid #ffffff40;padding:18px 0;flex:1 1 280px;max-width:560px;min-width:0;overflow-wrap:anywhere}
+#year-book .y-pairs h3{margin:6px 0 16px;font-size:22px}
+.y-pairs article div{margin-top:10px;font-size:14px}
+#year-book .y-pairs p{white-space:pre-line;max-height:8em;overflow:auto;color:#f8faf0}
+.y-months{--dark:#241f41;--light:#473d69}
+.y-chart{display:flex;gap:1%;height:clamp(130px,24vh,260px)}
+#year-book .y-chart button{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:6px;flex:1;font:14px system-ui;color:#ddd6ee}
+.y-chart i{display:block;width:68%;border-radius:6px 6px 0 0;background:#a298cc;transform-origin:bottom}
+#year-book .y-chart button[aria-pressed=true]{color:var(--gold)}
+.y-chart [aria-pressed=true] i{background:var(--gold)}
+.y-list{margin:28px auto 0;text-align:left;border-top:1px solid #fff4;padding-top:16px}
+.y-list>div{height:21vh;overflow:auto;margin-top:10px;scrollbar-width:thin}
+#year-book .y-list p{display:flex;gap:22px;padding:9px 0;font-size:15px;overflow-wrap:anywhere}
+.y-list time{color:var(--gold);font-variant-numeric:tabular-nums}
+.y-end{--dark:#091930;--light:#204466}
+.y-snaps{display:flex;gap:20px;overflow-x:auto;padding:30px 8px 42px;scrollbar-width:thin;scroll-snap-type:x mandatory}
+#year-book .y-snaps figure{position:relative;flex:0 0 min(66vw,278px);aspect-ratio:1;background:#fff3de;rotate:-3deg;box-shadow:0 12px 32px #0004;scroll-snap-align:center}
+#year-book .y-snaps figure:nth-child(2n){rotate:3deg}
+.y-snaps img{inset:4%;width:92%;height:78%}
+.y-snaps figcaption{position:absolute;bottom:4%;width:92%;left:4%;color:#1f3449;font-size:14px;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+.y-actions{margin-top:5vh}
+#year-book .y-actions button{padding:12px 20px;background:var(--cream);color:var(--night);border-radius:30px;font-weight:650}
+#year-book .y-actions button+button{color:inherit;background:#ffffff18}
+@media(max-width:650px){
+ #year-book nav{display:none}
+ .y-sky b{top:10%;left:15%;box-shadow:-7px 6px 0 #ffe6ac}
+ .y-copy{top:36%}
+ .y-totals{grid-template-columns:repeat(2,1fr);row-gap:14px}
+ .y-top{flex-direction:column;align-items:center;gap:20px}
+ .y-top article{width:88%;display:grid;grid-template-columns:32% 1fr;gap:0 24px;text-align:left}
+ .y-top article>div{grid-row:span 2}
+ #year-book .y-top h3{align-self:end;font-size:17px;margin-top:0}
+ #year-book .y-chart button{font-size:12px}
+}
+.y-unbox{display:none}
+@media(prefers-reduced-motion:no-preference){
+ #year-book.y-opening .y-unbox{display:grid;position:absolute;inset:0;place-items:center;pointer-events:none;z-index:4;background:radial-gradient(circle,#204363,#081b32);animation:y-fade .5s .75s var(--out) both}
+ .y-unbox svg{width:min(36vw,190px);overflow:visible;filter:drop-shadow(0 18px 22px #030e2480);animation:y-arrive .5s var(--out) both}
+ .y-unbox .ribbon{transform-origin:center;animation:y-lid .5s .48s var(--out) both}
+ .y-unbox .parcel{animation:y-box .5s .52s var(--out) both}
+ .y-unbox i{position:absolute;color:#ffda89;font:32px Georgia;animation:y-burst .5s .5s var(--out) both}
+ #year-book.y-opening .y-scroll{animation:y-unfold .5s .74s var(--out) both}
+ #year-book.y-opening h1 span{animation:y-rise .5s calc(.8s + .055s * var(--i)) var(--out) both}
+ #year-book.y-opening .y-copy :is(p,h2),#year-book.y-opening .y-down{animation:y-rise .5s 1.1s var(--out) both}
+ #year-book.y-opening .y-land{animation:y-rise .5s .94s var(--out) both}
+ #year-book.y-leave{animation:y-fade .25s var(--out) both}
+ .y-sky i{animation:y-twinkle 4s ease-in-out infinite alternate}
+ .y-snow i{animation:y-snow 34s linear infinite}
+ .y-snow i:nth-child(2){animation-duration:23s}
+ .y-snow i:nth-child(3){animation-duration:15s}
+ .y-down svg{animation:y-nudge 1.5s ease-in-out infinite alternate}
+ .y-in .y-inner{animation:y-rise .5s var(--out) both}
+ .y-in .y-top article,.y-in .y-stub,.y-in .y-averages,.y-in .y-snaps{animation:y-rise .5s calc(.12s + var(--i,0)*.08s) var(--out) both}
+ .y-in .y-chart i{animation:y-grow .5s calc(.12s + var(--i)*.035s) var(--out) both}
+}
+@keyframes y-arrive{from{transform:translate(var(--dx),var(--dy)) scale(.17) rotate(-22deg)}70%{transform:scale(1.06) rotate(6deg)}88%{transform:scale(.94,1.02) rotate(-4deg)}to{transform:none}}
+@keyframes y-lid{to{transform:translate(48%,-92%) rotate(36deg);opacity:0}}
+@keyframes y-box{to{transform:translateY(62%);opacity:0}}
+@keyframes y-burst{from{opacity:0;transform:rotate(var(--angle)) translateY(-2vmin)}35%{opacity:1}to{transform:rotate(var(--angle)) translateY(calc(-1 * var(--dist)));opacity:0}}
+@keyframes y-fade{to{opacity:0;visibility:hidden}}
+@keyframes y-unfold{from{opacity:0;transform:scale(.94);clip-path:inset(40% 42% round 28px)}to{opacity:1;transform:none;clip-path:inset(0)}}
+@keyframes y-rise{from{opacity:0;transform:translateY(44px)}to{opacity:1;transform:none}}
+@keyframes y-grow{from{transform:scaleY(.02)}to{transform:scaleY(1)}}
+@keyframes y-twinkle{from{opacity:.35}to{opacity:1}}
+@keyframes y-snow{from{transform:translateY(-50%)}to{transform:none}}
+@keyframes y-nudge{to{transform:translateY(4px)}}
+#year-book .y-sync{margin-top:24px;font-size:14px;opacity:.88}
+#year-book .y-print{display:block;height:auto;width:min(100%,48svh);margin:auto;box-shadow:0 16px 48px #05142980}
+#year-book .y-actions a{padding:12px 20px;background:var(--cream);color:var(--night);border-radius:30px;font-weight:650;text-decoration:none}
+#year-book .y-actions a+button{color:inherit;background:#ffffff18}
+#year-book .y-actions button:disabled{opacity:.6}
+#year-book section:not(.y-hero):before,#year-book section:not(.y-hero):after{
+ content:'✦';position:absolute;font:clamp(40px,7vw,90px) Georgia;z-index:-1;color:#ffdaa041;
+ left:7%;top:18%;text-shadow:4vw -5vh 0 #fff4;pointer-events:none
+}
+#year-book section:not(.y-hero):after{left:auto;top:auto;right:8%;bottom:14%;rotate:180deg}
+@media(prefers-reduced-motion:no-preference){
+ #year-book.y-opening header,#year-book.y-opening nav{animation:y-controls .25s 1s var(--out) both}
+ .y-print{animation:y-rise .5s var(--out) both}
+ #year-book nav button:before{transition:transform .25s var(--out),opacity .25s ease}
+ .y-in .y-pairs article{animation:y-rise .5s .2s var(--out) both}
+ .y-in .y-pairs article+article{animation-delay:.32s}
+ .y-in .y-snaps figure{animation:y-rise .5s .15s var(--out) both}
+ .y-in .y-snaps figure:nth-child(2n){animation-delay:.25s}
+ @supports(animation-timeline:view()){
+  #year-book .y-hero .y-copy{animation:y-parallax linear both;animation-timeline:scroll(nearest);animation-range:0 90vh}
+  #year-book section:not(.y-hero){animation:y-page linear both;animation-timeline:view();animation-range:exit 0% exit 95%}
+ }
+}
+@keyframes y-controls{from{opacity:0}to{opacity:1}}
+@keyframes y-parallax{to{transform:translateY(calc(-50% + 20vh)) scale(.92);opacity:0}}
+@keyframes y-page{to{transform:scale(.94);opacity:.3}}
+.y-snaps{scrollbar-width:none;overscroll-behavior-x:contain}
+.y-snaps::-webkit-scrollbar{display:none}
+.y-list>div{scrollbar-width:none}
+.y-list>div::-webkit-scrollbar{display:none}

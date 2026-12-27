@@ -1,6 +1,35 @@
 const test=require('node:test'),assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('node:fs');
 const {createRepository}=require('../backend/repository.cjs'),{createService}=require('../backend/service.cjs');
 
+test('episode poster stars persist independently across board, editor and picker',t=>{
+ const h=harness(t),s=h.service,id='film-1';
+ const jpeg=Buffer.from([255,216,255,224,255,217]).toString('base64');
+ let w=s.snapshot('puppy').works.find(x=>x.id===id);
+ const upload=(episode,owner='puppy')=>w=s.uploadPoster(id,{version:w.version,jpeg,episode},owner);
+ const base=upload().posters.puppy.url;
+ const a=upload(6).episodePosters.puppy[6],b=upload(7).episodePosters.puppy[7];
+ const other=upload(6,'jammy').episodePosters.jammy[6];
+ const pick=(episode,imageId)=>w=s.setCover({kind:'poster',id,episode,imageId,version:w.version},'puppy');
+ assert.throws(()=>pick(6,other),/海报不存在/);
+ assert.throws(()=>pick(-1,b),/集数/);
+ for(const url of [b,base,a]){
+  pick(6,url);
+  h.context.series=s.snapshot('puppy').works.find(x=>x.id===id);
+  for(const [episode,expected] of [[6,url],[7,b],[8,base]]){
+   h.context.view={...h.context.series,episode,session:{id:'session',episode}};
+   assert.ok(h.run('moviePosterCard(view)').includes('src="'+expected+'"'));
+   assert.ok(h.run('workHeading(series,view.session)').includes('src="'+expected+'"'));
+   const thumbs=h.run('posterThumbnails(series,view.episode)');
+   assert.equal(thumbs.match(/aria-pressed="true"/g)?.length,1);
+   assert.ok(thumbs.split('<span class="record-thumb">').find(x=>x.includes('aria-pressed="true"')).includes(expected));
+  }
+  assert.equal(h.run("personPoster(series,'jammy',6).url"),other);
+ }
+ w=s.updateWork(id,{version:w.version,removePosterUrl:a},'puppy');
+ assert.equal(w.episodePosters.puppy[6],undefined);
+ assert.equal(w.episodePosters.puppy[7],b);
+});
+
 test('Enter in the homepage name step advances once and leaves IME confirmation alone',()=>{
  let keydown,advanced=0,prevented=0;
  const document={addEventListener(type,fn){if(type==='keydown')keydown=fn;}};
@@ -429,7 +458,7 @@ test('composer moves a work-backed note into that event\'s review instead of a s
  const h=harness(t),calls=[],game=h.service.createWork({kind:'game',title:'测试游戏'},'puppy');
  h.context.updated=h.service.snapshot('puppy');h.run('state=updated;renderSchedule();LifeComposer.start()');
  await h.run("LifeComposer.click({dataset:{composer:'kind',value:'game'}})");
- h.run("LifeComposer.getDraft().values.workId='"+game.id+"';LifeComposer.getDraft().values.reviewScore='9.1';LifeComposer.getDraft().values.note=' 这一局很爽 '");
+ h.run("LifeComposer.updateTiming(today(),'dated','done');LifeComposer.getDraft().values.workId='"+game.id+"';LifeComposer.getDraft().values.reviewScore='9.1';LifeComposer.getDraft().values.note=' 这一局很爽 '");
  assert.equal(h.run('LifeComposer.payload().note'),'');
  await h.run("LifeComposer.click({dataset:{composer:'back',value:'confirm'}})");
  h.context.mockApi=async(path,method,body)=>{
@@ -457,7 +486,7 @@ test('a failed refresh after creation keeps the saved session and never retries 
  h.run('renderSchedule();LifeComposer.start()');
  await h.run("LifeComposer.click({dataset:{composer:'kind',value:'movie'}})");
  await h.run("LifeComposer.click({dataset:{composer:'work',value:'film-7'}})");
- h.run("LifeComposer.getDraft().values.note='session thought'");
+ h.run("LifeComposer.updateTiming(today(),'dated','done');LifeComposer.getDraft().values.note='session thought'");
  let writes=0;
  h.context.mockApi=async(path,method,body)=>{
   if(path==='/api/state')throw Error('offline');
@@ -1306,7 +1335,7 @@ test('numbered board cards open the common work dialog and save reviews to that 
  h.context.updated=h.service.snapshot('puppy');h.context.eventId=event.id;h.context.workId=work.id;
  h.run("state=updated;page='movie/board';openWork(workId,undefined,state.events.find(e=>e.id===eventId))");
  const html=h.nodes.get('#modal').innerHTML;
- assert.match(html,/class="work-heading"[^]*第8集[^]*我的评价[^]*这一集评价[^]*修改作品资料[^]*关联日程/);
+ assert.match(html,/class="work-heading"[^]*id="edit-episode"[^]*name="episode"[^>]*value="8"[^]*保存集数[^]*我的评价[^]*这一集评价[^]*修改作品资料[^]*关联日程/);
  assert.doesNotMatch(html,/整部评价|movie-person-reviews/);
  h.nodes.set('#work-review-content',{dataset:{reviewEvent:event.id}});
  const payload=h.run("workReviewPayload(state.works.find(w=>w.id===workId),{score:'8',note:'更新'})");
@@ -1315,6 +1344,42 @@ test('numbered board cards open the common work dialog and save reviews to that 
  const after=h.service.snapshot('puppy');
  assert.equal(after.works.find(w=>w.id===work.id).reviews.puppy.score,7);
  assert.equal(after.events.find(e=>e.id===event.id).reviews.puppy.score,8);
+});
+
+test('episode corrections retry in place, retain reviews and update only the selected viewing',async t=>{
+ const h=harness(t),s=h.service;
+ const w=s.createWork({kind:'movie',title:'分集更正',type:'动漫'},'puppy');
+ const create=episode=>s.createEvent({workId:w.id,episode,date:'2026-12-15',state:'done'},'puppy');
+ const a=create(7),b=create(8);
+ s.review(w.id,{eventId:b.id,note:'保留感想',score:9},'puppy');
+ const input={value:'9',defaultValue:'8'},error={},cover={dataset:{},querySelector:()=>null};
+ const detail={querySelector:key=>key==='.work-cover'?cover:null,querySelectorAll:()=>[]};
+ h.context.form={dataset:{id:b.id,version:b.version},isConnected:true,elements:{episode:input},
+  querySelectorAll:()=>[],querySelector:()=>error,closest:()=>detail};
+ let fail=true;
+ h.context.patch=(path,method,body)=>{
+  assert.equal(path,'/api/events/'+b.id);assert.equal(method,'PATCH');
+  if(fail)throw Error('重试');
+  return s.updateEvent(b.id,body,'puppy');
+ };
+ h.context.updated=s.snapshot('puppy');
+ h.run("state=updated;page='movie/board';api=patch;renderMovieCards=()=>{};visibleEvents()");
+ await h.run('saveEpisode(form)');
+ assert.equal(error.textContent,'重试');assert.equal(input.disabled,false);assert.equal(input.defaultValue,'8');
+ fail=false;
+ for(const episode of [9,8,9]){
+  input.value=String(episode);
+  await h.run('saveEpisode(form)');
+  assert.equal(error.textContent,'');
+  assert.equal(Number(cover.dataset.posterEpisode),episode);
+  const events=s.snapshot('puppy').events;
+  assert.equal(events.find(e=>e.id===a.id).episode,7);
+  const saved=events.find(e=>e.id===b.id);
+  assert.equal(saved.episode,episode);
+  assert.equal(saved.reviews.puppy.note,'保留感想');
+  assert.equal(saved.reviews.puppy.score,9);
+  assert.equal(h.run('visibleEvents().find(e=>e.id===form.dataset.id).episode'),episode);
+ }
 });
 
 test('game and book share the work dialog and game cards expose a carousel',t=>{
@@ -1357,4 +1422,223 @@ test('the homepage add button plays one entrance on the composer without changin
  assert.equal(transitions.length,1);
  assert.match(transitions[0].frames[0].clipPath,/inset\(0 0px 244px 448px/);
  assert.equal(transitions[0].frames[1].transform,'translate(0,0)');
+});
+
+test('repeat viewings and readings keep previous reviews visible without prefilling a new review',t=>{
+ for(const kind of ['movie','book']){
+  const h=harness(t),s=h.service;
+  const first=s.createEvent({kind,workTitle:'再看',date:'2026-12-01',state:'done',reviewScore:8.5,reviewNote:'第一次感想'},'puppy');
+  const workId=first.workId;
+  s.review(workId,{eventId:first.id,score:null,note:'只写文字'},'jammy');
+  const sync=()=>{h.context.updated=s.snapshot('puppy');h.run('state=updated;var item=state.works.find(w=>w.id===wid)')};
+  h.context.wid=workId;
+  sync();
+  assert.equal(h.run("historyMarkup(item,null,'puppy')"),'');
+  const previous=s.snapshot('puppy').events.find(e=>e.id===first.id).reviews;
+  const next=s.createEvent({workId,date:'2026-12-02',state:'done'},'puppy');
+  sync();
+  assert.match(h.run("libraryCell(item,'puppy')"),/2026.12.01.*8\.5分.*第一次感想/);
+  assert.match(h.run("libraryCell(item,'jammy')"),/只写文字/);
+  h.run('openWork(wid)');
+  assert.match(h.nodes.get('#modal').innerHTML,/puppy[^]*第一次感想[^]*jammy[^]*只写文字/);
+  const payload=h.run("workReviewPayload(item,{score:'9',note:'新评价'})");
+  assert.equal(payload.eventId,undefined);
+  s.review(workId,payload,'puppy');
+  sync();
+  assert.deepEqual(h.context.updated.events.find(e=>e.id===first.id).reviews,previous);
+  assert.equal(h.context.updated.events.find(e=>e.id===next.id).reviews.puppy.note,'');
+  assert.match(h.run("historyMarkup(item,null,'jammy')"),/只写文字/);
+ }
+});
+
+test('episode history stays within one episode and honors reveal and deletion',t=>{
+ const h=harness(t),s=h.service;
+ const first=s.createEvent({kind:'movie',workTitle:'重看',type:'剧集',episode:1,state:'done',date:'2026-12-01',reviewNote:'旧的第一集'},'jammy');
+ const workId=first.workId;
+ for(const episode of [1,2])s.createEvent({workId,episode,state:'done',date:'2026-12-02'},'puppy');
+ const read=()=>{h.context.updated=s.snapshot('puppy');return h.run("state=updated;page='movie';libraryItems().filter(w=>w.id===wid).map(w=>libraryCell(w,'jammy'))")};
+ h.context.wid=workId;
+ assert.match(read()[0],/旧的第一集/);
+ assert.doesNotMatch(read()[1],/旧的第一集/);
+ s.updateWork(workId,{version:h.context.updated.works.find(w=>w.id===workId).version,reveal:true});
+ assert.doesNotMatch(read()[0],/旧的第一集/);
+ s.review(workId,{eventId:first.id,score:null,note:'我也写了',submitted:true},'puppy');
+ assert.match(read()[0],/旧的第一集/);
+ s.updateEvent(first.id,{version:first.version,deleted:true},'jammy');
+ assert.doesNotMatch(read()[0],/旧的第一集/);
+});
+
+test('episode status follows the same event on the board, in the table and in the open editor',async t=>{
+ const h=harness(t),s=h.service;
+ const a=s.createEvent({kind:'movie',type:'剧集',workTitle:'分集状态',episode:1,state:'done',date:'2026-12-01',reviewNote:'第一集',reviewScore:7},'puppy');
+ const workId=a.workId,b=s.createEvent({workId,episode:2,state:'plan',date:'2026-12-02'},'jammy');
+ for(const person of ['puppy','jammy'])s.review(workId,{eventId:b.id,note:person+' 第二集',score:person==='puppy'?8:9},person);
+ const records=()=>s.snapshot('puppy').events.filter(e=>e.workId===workId).map(e=>[e.id,e.reviews]);
+ const before=records();
+ Object.assign(h.context,{wid:workId,eid:b.id,updated:s.snapshot('puppy')});
+ h.run("state=updated;page='movie/board';renderMovieCards();openWork(wid,undefined,visibleEvents().find(e=>e.id===eid))");
+ const want=h.main().split('data-movie-status="want"')[1].split('</section>')[0];
+ assert.ok(want.includes('data-work-session="'+b.id+'"'));
+ assert.match(want,/分集状态 · 第2集/);
+ assert.doesNotMatch(want,/分集状态 · 第1集/);
+ assert.match(h.nodes.get('#modal').innerHTML,/id="work-status"[^>]+data-session="[^"]+"[^>]*><option value="want" selected>想看/);
+ const form={dataset:{version:b.version},elements:{episode:{disabled:false}}};
+ const control=h.context.control={id:'work-status',dataset:{workId,session:b.id},isConnected:true,closest:()=>({querySelector:q=>q==='#edit-episode'?form:null})};
+ h.nodes.set('#work-review-content',{dataset:{reviewEvent:b.id}});
+ const paths=[];
+ h.context.mockApi=async(path,method,body)=>{
+  if(path==='/api/state')return s.snapshot('puppy');
+  paths.push(path);
+  return s.updateEvent(b.id,body,'puppy');
+ };
+ h.run("api=mockApi;modal=()=>{throw Error('replaced')}");
+ for(const status of ['done','want','done','want']){
+  control.value=status;
+  await h.run('saveWorkOption(control)');
+  assert.equal(paths.at(-1),'/api/events/'+b.id);
+  assert.equal(form.dataset.version,s.snapshot('puppy').events.find(e=>e.id===b.id).version);
+  assert.equal(h.run("movieRows(state.works.filter(w=>w.id===wid),true).map(w=>w.status).join(',')"),'done,'+status);
+  assert.equal(h.run("state.works.find(w=>w.id===wid).status"),'done');
+  assert.deepEqual(records(),before);
+ }
+ h.run("api=async()=>{throw Error('失败')}");
+ control.value='done';
+ await h.run('saveWorkOption(control)');
+ assert.equal(control.value,'want');
+ assert.equal(control.disabled,false);
+ assert.deepEqual(records(),before);
+});
+
+test('timeline shortcuts preserve paused and active dates, scores and text',async t=>{
+ const h=harness(t);
+ h.run("renderSchedule();LifeComposer.start('2026-11-01',{fromAxis:true})");
+ await h.run("LifeComposer.click({dataset:{composer:'kind',value:'movie'}})");
+ h.run("Object.assign(LifeComposer.getDraft().values,{workTitle:'草稿',note:'未保存',reviewScore:'8'});LifeComposer.getDraft().step='confirm'");
+ const before=h.run('JSON.stringify(LifeComposer.getDraft().values)');
+ h.run("LifeComposer.start('2026-11-02',{fromAxis:true})");
+ assert.equal(h.run('JSON.stringify(LifeComposer.getDraft().values)'),before);
+ h.run("LifeComposer.leave();LifeComposer.start('2026-11-03',{fromAxis:true})");
+ assert.equal(h.run('JSON.stringify(LifeComposer.getDraft().values)'),before);
+ h.run("LifeComposer.updateTiming('','unsure','plan');LifeComposer.leave();LifeComposer.start('2026-11-04',{fromAxis:true})");
+ assert.equal(h.run('LifeComposer.payload().dateIntent'),'unsure');
+});
+
+test('game search shows only the selected game and can return to all games',t=>{
+ const h=harness(t),s=h.service;
+ const add=workTitle=>s.createEvent({workTitle,kind:'game',date:'2026-12-02',state:'done'},'puppy');
+ const first=add('星海');
+ add('星海续作');
+ s.createEvent({workId:first.workId,date:'2026-12-03',state:'done'},'jammy');
+ h.context.updated=s.snapshot('puppy');
+ h.run("state=updated;page='game';go('game','',sidebarSearch('星海')[0].id)");
+ assert.match(h.main(),/clear-game-filter[^]*计数 2/);
+ assert.doesNotMatch(h.main(),/星海续作/);
+ h.run("go('game')");
+ assert.match(h.main(),/星海续作[^]*计数 3/);
+ assert.doesNotMatch(h.main(),/clear-game-filter/);
+});
+
+test('movie and book search updates rows without rebuilding the toolbar',t=>{
+ for(const kind of ['movie','book']){
+  const h=harness(t);
+  h.service.createWork({kind,title:'星海旅人'},'puppy');
+  h.context.updated=h.service.snapshot('puppy');
+  h.context.kind=kind;
+  h.run("state=updated;page=kind;renderLibrary();renderLibrary=()=>{throw Error('unexpected full render')}");
+  const table={scrollLeft:45},results={querySelector:()=>table};
+  h.nodes.set('#library-results',results);
+  const input=h.context.searchInput={value:'星',selectionStart:1};
+  h.run('searchLibrary(searchInput)');
+  assert.match(results.innerHTML,/星海旅人/);
+  input.value='星海无';
+  h.run('searchLibrary(searchInput)');
+  assert.match(results.innerHTML,/没有匹配的作品/);
+  input.value='';
+  h.run('searchLibrary(searchInput)');
+  assert.match(results.innerHTML,/星海旅人/);
+  assert.equal(table.scrollLeft,45);
+  assert.equal(input.selectionStart,1);
+ }
+});
+
+test('poster retry rereads the work after a concurrent edit and only posts the event once',async t=>{
+ const h=harness(t),s=h.service,versions=[],error={},submit={},title={};
+ let events=0;
+ const form={isConnected:true,querySelector:q=>q==='.form-error'?error:submit,querySelectorAll:()=>[title]};
+ const input={files:[{}],closest:()=>({querySelector:()=>({})})};
+ Object.assign(h.context,{form,input,data:{kind:'movie',date:'2026-12-01',state:'done',workTitle:'重试',reviewScore:7.5,reviewNote:'原评价'},mockSave:async(path,method,body)=>{
+  if(path==='/api/state')return s.snapshot('puppy');
+  if(path==='/api/events'){events++;return s.createEvent(body,'puppy')}
+  const id=path.split('/').at(-1);
+  versions.push(body.version);
+  if(versions.length===1)s.updateWork(id,{version:body.version,year:2008},'jammy');
+  return s.uploadPoster(id,body,'puppy');
+ }});
+ h.run("api=mockSave;imageToJpeg=async()=>'/9j/4AAC/9k='");
+ const attempt=()=>h.run('saveQuickWithImages(form,data,input,true)');
+ await attempt();
+ assert.equal(title.disabled,true);
+ assert.match(error.textContent,/日程已保存/);
+ const saved=await attempt();
+ assert.equal(events,1);
+ assert.equal(versions[1],versions[0]+1);
+ const snapshot=s.snapshot('puppy'),work=snapshot.works.find(w=>w.id===saved.workId);
+ assert.equal(work.year,2008);
+ assert.ok(work.posters.puppy.url);
+ const mine=snapshot.events.find(e=>e.id===saved.id).reviews.puppy;
+ assert.equal(mine.note,'原评价');
+ assert.equal(mine.score,7.5);
+});
+
+test('moving a completed episode into the future retains both reviews and changes only its timing',t=>{
+ const h=harness(t),s=h.service;
+ const e=s.createEvent({kind:'movie',workTitle:'改日期',episode:3,type:'剧集',state:'done',date:'2026-12-02',reviewNote:'第一次',reviewScore:8},'puppy');
+ s.review(e.workId,{eventId:e.id,score:null,note:'没打分'},'jammy');
+ const read=()=>s.snapshot('puppy').events.find(item=>item.id===e.id);
+ const before=read();
+ h.context.event=before;
+ const [path,id,patch]=h.run("cellPatch({},'dates',{event},'2099-01-02','')");
+ assert.equal(path,'events');assert.equal(id,e.id);assert.equal(patch.state,'plan');
+ s.updateEvent(id,{version:patch.version,date:patch.date,state:'done'},'puppy');
+ assert.equal(read().state,'plan');
+ assert.equal(read().episode,3);
+ assert.deepEqual(read().reviews,before.reviews);
+ s.updateEvent(id,{version:read().version,date:'2026-12-02',state:'done'},'puppy');
+ assert.deepEqual(read().reviews,before.reviews);
+});
+
+test('plan and unsure date hide work reviews without erasing an unfinished score or note',async t=>{
+ for(const kind of ['movie','game','book']){
+  const h=harness(t),review={};
+  h.nodes.set('.composer-confirm .composer-review',review);
+  h.context.kind=kind;
+  h.run('renderSchedule();LifeComposer.start()');
+  await h.run("LifeComposer.click({dataset:{composer:'kind',value:kind}})");
+  h.run("Object.assign(LifeComposer.getDraft().values,{reviewScore:'0',note:'仍在'})");
+  for(const date of ['today()',"''","shift(today(),1)"]){
+   h.run("LifeComposer.updateTiming("+date+",'unsure','plan')");
+   assert.equal(review.hidden,true);
+   assert.equal(h.run("LifeComposer.payload().reviewNote"),undefined);
+   assert.equal(h.run("LifeComposer.payload().reviewScore"),undefined);
+   h.run("LifeComposer.updateTiming(today(),'dated','done')");
+   assert.equal(review.hidden,false);
+   assert.equal(h.run('LifeComposer.payload().reviewScore'),'0');
+   assert.equal(h.run('LifeComposer.payload().reviewNote'),'仍在');
+  }
+ }
+});
+
+test('focus and timer refresh leave expanded notes in place even if opened during the request',async t=>{
+ const h=harness(t),note={open:false};
+ h.nodes.set('.cell-note[open]',note);
+ h.context.updated=h.service.snapshot('puppy');
+ h.run("page='movie';var paints=0;render=()=>paints++;api=async()=>updated");
+ const pending=h.run('backgroundRefresh()');
+ note.open=true;
+ await pending;
+ await h.run('backgroundRefresh()');
+ assert.equal(h.run('paints'),0);
+ note.open=false;
+ await h.run('backgroundRefresh()');
+ assert.equal(h.run('paints'),1);
 });

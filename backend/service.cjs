@@ -33,6 +33,19 @@ function createService(repo){
   const history=w.posterHistory||{},current=w.posters?.[person];
   return current?{...history,[person]:[...(history[person]||[]),current]}:history;
  }
+ function episodeSelection(w,owner,episode,url){
+  const map=w.episodePosters||{};
+  return {...map,[owner]:{...map[owner],[episode]:url}};
+ }
+ function addPoster(w,owner,value,episode){
+  if(!episode)return {...w,posterHistory:preservePoster(w,owner),posters:{...w.posters,[owner]:value}};
+  // Keep the series default stable when adding art for a single episode.
+  const next=w.posters?.[owner]
+   ?{...w,posterHistory:{...w.posterHistory,[owner]:[...(w.posterHistory?.[owner]||[]),value]}}
+   :{...w,posters:{...w.posters,[owner]:value}};
+  next.episodePosters=episodeSelection(w,owner,episode,posterView(w.id,owner,value).url);
+  return next;
+ }
  function publicWork(w){
   if(w.kind==='movie')w={...w,type:normalizeFilmFormat(w.type),status:w.status==='active'?'want':w.status};
   if(w.kind==='game')return {...w,gameImages:(w.gameImages||[]).map(image=>gameImageView(w.id,image))};
@@ -48,15 +61,16 @@ function createService(repo){
   revision(input.version);
   if(w.kind!=='movie'||w.deleted)fail('请选择有效的电影。');
   if(w.version!==input.version)fail('记录已更新，请刷新后重试。',409);
+  const episode=episodeNumber(input.episode,w.kind);
   const jpeg=input.jpeg;
   jpegBytes(jpeg);
   const uploadId=randomUUID();
   repo.put('posterUploads',uploadId,{jpeg});
   let updated;
-  try{updated=repo.put('works',id,{...w,posterHistory:preservePoster(w,person),posters:{...w.posters,[person]:{uploadId}}},input.version);}
+  try{updated=repo.put('works',id,addPoster(w,person,{uploadId},episode),input.version);}
   catch(error){
    // A remote write can succeed before its response is lost.
-   try{if(repo.get('works',id)?.posters?.[person]?.uploadId!==uploadId)repo.remove('posterUploads',uploadId);}catch{}
+   try{const live=repo.get('works',id);if(live?.posters?.[person]?.uploadId!==uploadId&&!live?.posterHistory?.[person]?.some(p=>p.uploadId===uploadId))repo.remove('posterUploads',uploadId);}catch{}
    throw error;
   }
   return publicWork(updated);
@@ -133,7 +147,7 @@ function createService(repo){
   repo.put('works',id,{...w,gameImages:[...images,image]},w.version);
   return gameImageView(id,image);
  }
- function setCover({kind,id,imageId,version},person){
+ function setCover({kind,id,imageId,version,episode},person){
   member(person);
   revision(version);
   if(typeof id!=='string'||typeof imageId!=='string')fail('请选择封面。');
@@ -143,6 +157,8 @@ function createService(repo){
    const photos=[...(w.posterHistory?.[person]||[]),w.posters?.[person]].filter(Boolean);
    const index=photos.findIndex(photo=>posterView(id,person,photo).url===imageId);
    if(index<0)fail('海报不存在。',404);
+   const number=episodeNumber(episode,w.kind);
+   if(number)return publicWork(repo.put('works',id,{...w,episodePosters:episodeSelection(w,person,number,imageId)},version));
    const [selected]=photos.splice(index,1);
    const posters={...w.posters,[person]:selected};
    const posterHistory={...w.posterHistory,[person]:photos};
@@ -282,7 +298,10 @@ function createService(repo){
    review(w.id,{eventId:id,score, note,submitted:false},person);
   }
   if(w&&state==='done')repo.put('works',w.id,{...w,participants:w.participants|p,status:w.status==='done'?'done':w.kind==='movie'?'done':'active'},w.version);return e;});}
- function updateEvent(id,input,person){return repo.transaction(()=>{const e=repo.get('events',id);if(!e)fail('日程不存在。',404);if(e.chanceId||e.demandId&&Object.keys(input).some(k=>!['version','date','dateIntent'].includes(k)))fail('惩罚日程由机会和要求管理，不能取消或绕过完成权限。',403);revision(input.version);const next={...e};if(input.episode!==undefined)next.episode=episodeNumber(input.episode,e.kind);if(input.state!==undefined){if(!['plan','done'].includes(input.state))fail('状态无效。');next.state=input.state;}if(input.date!==undefined||input.dateIntent!==undefined||input.state!==undefined)Object.assign(next,eventTiming({date:input.date??e.date,dateIntent:input.dateIntent??(input.date!==undefined?(input.date?'dated':'unsure'):e.dateIntent)},next.state));if(e.demandId){const d=repo.get('demands',e.demandId);if(d.owner!==person||d.state!=='requested')fail('只有提出要求的人可以改期。',403);repo.put('demands',d.id,{...d,date:next.date,dateIntent:next.dateIntent},d.version);}if(input.participants!==undefined)next.participants=participants(input.participants);if(input.note!==undefined)next.note=text(input.note,2000);if(input.deleted!==undefined)next.deleted=!!input.deleted;const result=repo.put('events',id,next,input.version);if(next.workId&&next.state==='done'&&!next.deleted){const w=work(next.workId);if(w.status!=='done')repo.put('works',w.id,{...w,status:w.kind==='movie'?'done':'active'},w.version);}return result;});}
+ function updateEvent(id,input,person){return repo.transaction(()=>{const e=repo.get('events',id);if(!e)fail('日程不存在。',404);if(e.chanceId||e.demandId&&Object.keys(input).some(k=>!['version','date','dateIntent'].includes(k)))fail('惩罚日程由机会和要求管理，不能取消或绕过完成权限。',403);revision(input.version);const next={...e};if(input.episode!==undefined)next.episode=episodeNumber(input.episode,e.kind);if(input.state!==undefined){if(!['plan','done'].includes(input.state))fail('状态无效。');next.state=input.state;}
+  // Rescheduling changes the event only. Keep its reviews, images and identity intact.
+  if(!e.demandId&&input.date!==undefined&&input.date!==e.date&&(!input.date||input.date>uploadDay(Date.now())))next.state='plan';
+  if(input.date!==undefined||input.dateIntent!==undefined||input.state!==undefined)Object.assign(next,eventTiming({date:input.date??e.date,dateIntent:input.dateIntent??(input.date!==undefined?(input.date?'dated':'unsure'):e.dateIntent)},next.state));if(e.demandId){const d=repo.get('demands',e.demandId);if(d.owner!==person||d.state!=='requested')fail('只有提出要求的人可以改期。',403);repo.put('demands',d.id,{...d,date:next.date,dateIntent:next.dateIntent},d.version);}if(input.participants!==undefined)next.participants=participants(input.participants);if(input.note!==undefined)next.note=text(input.note,2000);if(input.deleted!==undefined)next.deleted=!!input.deleted;const result=repo.put('events',id,next,input.version);if(next.workId&&next.state==='done'&&!next.deleted){const w=work(next.workId);if(w.status!=='done')repo.put('works',w.id,{...w,status:w.kind==='movie'?'done':'active'},w.version);}return result;});}
  function updateWork(id,input,person){const w=work(id);revision(input.version);const next={...w};for(const key of ['title','en','director','genre','language','country','type','synopsis'])if(input[key]!==undefined)next[key]=text(input[key],key==='synopsis'?5000:key==='director'?300:200,key==='title');if(w.kind==='movie'&&input.type!==undefined)next.type=normalizeFilmFormat(next.type);if(input.year!==undefined){const y=input.year===''||input.year===null?null:Number(input.year);if(y!==null&&(!Number.isInteger(y)||y<1000||y>2100))fail('年份无效。');next.year=y;}if(input.status!==undefined){if(!['want','active','done'].includes(input.status))fail('状态无效。');next.status=w.kind==='movie'&&input.status==='active'?'want':input.status;}for(const key of ['finished','reveal','deleted'])if(input[key]!==undefined)next[key]=!!input[key];if(input.participants!==undefined)next.participants=participants(input.participants);if(input.removePosterUrl!==undefined){
  const all=[...(w.posterHistory?.[person]||[]),w.posters?.[person]].filter(Boolean);
  const index=all.findIndex(item=>posterView(id,person,item).url===input.removePosterUrl);
@@ -290,8 +309,10 @@ function createService(repo){
  const [removed]=all.splice(index,1);
  next.posters={...w.posters,[person]:all.pop()||null};
  next.posterHistory={...w.posterHistory,[person]:all};
+ if(w.episodePosters?.[person])next.episodePosters={...w.episodePosters,[person]:Object.fromEntries(
+  Object.entries(w.episodePosters[person]).filter(([,url])=>url!==input.removePosterUrl))};
  const saved=repo.put('works',id,next,input.version);discardPoster(removed);return publicWork(saved);
- }if(input.poster!==undefined){if(input.poster)next.posterHistory=preservePoster(w,person);if(w.kind!=='movie')fail('海报仅用于电影。');member(person);next.posters={...(w.posters||{}),[person]:poster(input.poster)};}const saved=repo.put('works',id,next,input.version);if(input.poster===null)discardPoster(w.posters?.[person]);return publicWork(saved);}
+ }if(input.poster!==undefined){if(w.kind!=='movie')fail('海报仅用于电影。');member(person);Object.assign(next,addPoster(next,person,poster(input.poster),input.poster?episodeNumber(input.episode,w.kind):null));}const saved=repo.put('works',id,next,input.version);if(input.poster===null)discardPoster(w.posters?.[person]);return publicWork(saved);}
  function review(id,input,person){work(id);member(person);let score=input.score;if(score===''||score===null)score=null;else{score=Number(score);if(!Number.isFinite(score)||score<0||score>10||Math.abs(score*10-Math.round(score*10))>1e-8)fail('评分为 0–10 分，精确到 0.1。');}const note=text(input.note,2000),submitted=!!input.submitted;if(submitted&&!note)fail('请填写感想。');
   const scoped=input.eventId!==undefined;
   if(scoped){
