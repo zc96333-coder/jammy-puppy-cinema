@@ -205,3 +205,58 @@ test('confirmation ratings allow score only, zero and decimals for the current s
   assert.throws(()=>s.createEvent({...input,reviewScore:'10.1'},'puppy'),/评分/);
  }
 });
+test('two written reviews reveal together even with older unset submission flags',t=>{
+ const {s}=setup(t);
+ const w=s.createWork({kind:'movie',title:'两人评价'},'puppy');
+ s.updateWork(w.id,{version:w.version,reveal:true});
+ const partner=()=>s.snapshot('puppy').works.find(item=>item.id===w.id).reviews.jammy;
+ s.review(w.id,{score:8,note:'旧感想',submitted:false},'jammy');
+ assert.equal(partner().hidden,true);
+ s.review(w.id,{score:null,note:'新感想',submitted:true},'puppy');
+ assert.equal(partner().note,'旧感想');
+ assert.equal(partner().score,8);
+});
+test('a single viewing or reading reveals text across entry points without borrowing from another date',t=>{
+ const {s}=setup(t);
+ for(const kind of ['movie','book']){
+  const event=s.createEvent({kind,workTitle:'跨入口'+kind,date:'2026-12-20',state:'done',reviewNote:'无评分感想'},'jammy');
+  const work=()=>s.snapshot('puppy').works.find(w=>w.id===event.workId);
+  s.updateWork(event.workId,{version:work().version,reveal:true});
+  assert.equal(work().reviews.jammy.hidden,true);
+  s.review(event.workId,{score:null,note:'作品页感想'},'puppy');
+  assert.equal(work().reviews.jammy.note,'无评分感想');
+  assert.equal(work().reviews.jammy.reviewTarget,event.id);
+  const read=id=>s.snapshot('jammy').events.find(e=>e.id===id).reviews.puppy;
+  assert.equal(read(event.id).note,'作品页感想');
+  assert.equal(read(event.id).reviewTarget,'work');
+  const next=s.createEvent({workId:event.workId,date:'2026-12-21',state:'done'},'puppy');
+  assert.equal(read(next.id).note,undefined);
+ }
+});
+test('cover changes keep all photos, validate ownership and reject stale choices',t=>{
+ const {s}=setup(t);
+ const jpeg=Buffer.from([255,216,255,224,255,217]).toString('base64');
+ const id='film-1';
+ const original=s.snapshot('puppy').works.find(w=>w.id===id);
+ const first=s.uploadPoster(id,{version:original.version,jpeg},'puppy');
+ const second=s.uploadPoster(id,{version:first.version,jpeg},'puppy');
+ const pick={kind:'poster',id,imageId:first.posters.puppy.url,version:second.version};
+ assert.throws(()=>s.setCover(pick,'jammy'),/海报不存在/);
+ const saved=s.setCover(pick,'puppy');
+ assert.equal(saved.posters.puppy.url,pick.imageId);
+ assert.equal(saved.posterHistory.puppy[0].url,second.posters.puppy.url);
+ assert.throws(()=>s.setCover(pick,'puppy'),/更新/);
+ const photos=['11111111-1111-4111-8111-111111111111','22222222-2222-4222-8222-222222222222'];
+ for(const kind of ['game','other','book']){
+  const event=s.createEvent({kind,...(kind==='other'?{title:'散步'}:{workTitle:'封面'}),state:'done',date:'2026-12-05'},'puppy');
+  const game=kind==='game';
+  for(const imageId of photos){
+   if(game)s.uploadGameImage(event.workId,{imageId,jpeg,eventId:event.id},'puppy');
+   else s.uploadEventImage(event.id,{imageId,jpeg},'puppy');
+  }
+  const read=()=>game?s.snapshot('jammy').works.find(w=>w.id===event.workId):s.snapshot('jammy').events.find(e=>e.id===event.id);
+  const record=read();
+  s.setCover({kind:game?'game':'event',id:record.id,imageId:photos[1],version:record.version},'puppy');
+  assert.deepEqual(read()[game?'gameImages':'images'].map(i=>i.id),[photos[1],photos[0]]);
+ }
+});

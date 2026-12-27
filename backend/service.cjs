@@ -133,6 +133,46 @@ function createService(repo){
   repo.put('works',id,{...w,gameImages:[...images,image]},w.version);
   return gameImageView(id,image);
  }
+ function setCover({kind,id,imageId,version},person){
+  member(person);
+  revision(version);
+  if(typeof id!=='string'||typeof imageId!=='string')fail('请选择封面。');
+  if(kind==='poster'){
+   const w=work(id);
+   if(w.deleted||w.kind!=='movie')fail('影视作品不存在。',404);
+   const photos=[...(w.posterHistory?.[person]||[]),w.posters?.[person]].filter(Boolean);
+   const index=photos.findIndex(photo=>posterView(id,person,photo).url===imageId);
+   if(index<0)fail('海报不存在。',404);
+   const [selected]=photos.splice(index,1);
+   const posters={...w.posters,[person]:selected};
+   const posterHistory={...w.posterHistory,[person]:photos};
+   return publicWork(repo.put('works',id,{...w,posters,posterHistory},version));
+  }
+  let record,field,bucket;
+  if(kind==='game'){
+   record=work(id);
+   if(record.kind!=='game'||record.deleted)fail('游戏不存在。',404);
+   field='gameImages';
+   bucket='works';
+  }else if(kind==='event'){
+   record=photoEvent(id);
+   field='images';
+   bucket='events';
+  }else if(kind==='evidence'){
+   record=getDemand(id);
+   if(record.target!==person||record.state==='done')fail('无法修改证据封面。',403);
+   field='evidence';
+   bucket='demands';
+  }else fail('图片类型无效。');
+  const photos=[...(record[field]||[])];
+  const index=photos.findIndex(photo=>photo.id===imageId);
+  if(index<0)fail('图片不存在。',404);
+  const [selected]=photos.splice(index,1);
+  photos.unshift(selected);
+  const saved=repo.put(bucket,id,{...record,[field]:photos},version);
+  if(kind==='evidence')return publicDemand(saved);
+  return kind==='game'?publicWork(saved):saved;
+ }
  function removeRecordImage(kind,id,imageId,person){
   member(person);
   const game=kind==='games',record=game?work(id):photoEvent(id);
@@ -183,11 +223,16 @@ function createService(repo){
  function snapshot(person){member(person);const reviews=repo.listReviewsWithTime?.()||repo.list('reviews'),demands=repo.list('demands');
   const works=repo.list('works'),byId=new Map(works.map(w=>[w.id,w])),events=repo.list('events');
   const sessions=new Map(repo.list('eventReviews').map(r=>[r.eventId+':'+r.person,r]));
+  const singleEvents=new Map();
+  for(const event of events){
+   if(event.deleted||event.state!=='done'||!['movie','book'].includes(event.kind))continue;
+   singleEvents.set(event.workId,event.episode||singleEvents.has(event.workId)?null:event.id);
+  }
   const general=new Map();
   for(const {writtenAt,...r} of reviews){
    general.set(r.workId+':'+r.person,r);
    // Only a first write has a trustworthy creation timestamp. Never guess between sessions.
-   if(r.scope||r.version!==1||!Number.isFinite(writtenAt)||writtenAt<=0)continue;
+   if(singleEvents.get(r.workId)||r.scope||r.version!==1||!Number.isFinite(writtenAt)||writtenAt<=0)continue;
    const day=uploadDay(writtenAt);
    const matches=events.filter(e=>e.workId===r.workId&&e.date===day&&e.state==='done');
    if(matches.length!==1||matches[0].deleted)continue;
@@ -195,10 +240,20 @@ function createService(repo){
    if(!sessions.has(key))sessions.set(key,{eventId,workId:r.workId,person:r.person,score:r.score,note:r.note,submitted:r.submitted});
   }
   function pairFor(w,source,id){
+   const single=singleEvents.get(w.id);
    const pair=Object.fromEntries(people.map(p=>{
-    const r=source.get(id+':'+p);
+    let r=source.get(id+':'+p);
+    // Link a single viewing or reading to the original review, keeping its edit target.
+    if(!r&&single&&(source===general||id===single)){
+     const linked=source===general?sessions.get(single+':'+p):general.get(w.id+':'+p);
+     if(linked)r={...linked,reviewTarget:linked.eventId||'work'};
+    }
     return [p,r?.workId===w.id?r:{person:p,score:null,note:'',submitted:false}];
    }));
+   // Older and quick-entry reviews can have saved text without a submission flag.
+   if(w.reveal)for(const p of people){
+    if(pair[p].note?.trim())pair[p]={...pair[p],submitted:true};
+   }
    if(w.reveal&&!people.every(p=>pair[p].submitted)){
     for(const p of people)if(p!==person)pair[p]={person:p,submitted:pair[p].submitted,hidden:true};
    }
@@ -237,7 +292,7 @@ function createService(repo){
  next.posterHistory={...w.posterHistory,[person]:all};
  const saved=repo.put('works',id,next,input.version);discardPoster(removed);return publicWork(saved);
  }if(input.poster!==undefined){if(input.poster)next.posterHistory=preservePoster(w,person);if(w.kind!=='movie')fail('海报仅用于电影。');member(person);next.posters={...(w.posters||{}),[person]:poster(input.poster)};}const saved=repo.put('works',id,next,input.version);if(input.poster===null)discardPoster(w.posters?.[person]);return publicWork(saved);}
- function review(id,input,person){work(id);member(person);let score=input.score;if(score===''||score===null)score=null;else{score=Number(score);if(!Number.isFinite(score)||score<0||score>10||Math.abs(score*10-Math.round(score*10))>1e-8)fail('评分为 0–10 分，精确到 0.1。');}const note=text(input.note,2000),submitted=!!input.submitted;if(submitted&&(score===null||!note))fail('同时揭晓需填评分和感受后提交。');
+ function review(id,input,person){work(id);member(person);let score=input.score;if(score===''||score===null)score=null;else{score=Number(score);if(!Number.isFinite(score)||score<0||score>10||Math.abs(score*10-Math.round(score*10))>1e-8)fail('评分为 0–10 分，精确到 0.1。');}const note=text(input.note,2000),submitted=!!input.submitted;if(submitted&&!note)fail('请填写感想。');
   const scoped=input.eventId!==undefined;
   if(scoped){
    const event=typeof input.eventId==='string'&&repo.get('events',input.eventId);
@@ -349,6 +404,6 @@ function createService(repo){
   });
  }
  function batchWorks(input){if(!Array.isArray(input.items)||input.items.length<1||input.items.length>500)fail('请选择 1–500 个作品。');return repo.transaction(()=>input.items.map(item=>updateWork(item.id,{version:item.version,deleted:!!input.deleted})));}
- return {seed,snapshot,setAvatar,readAvatar,saveDayNote,createWork,createEvent,updateEvent,updateWork,batchWorks,review,grant,demand,completeDemand,returnDemandEvidence,importLegacy,uploadPoster,readPoster,removeRecordImage,uploadGameImage,readGameImage,uploadEventImage,readEventImage,uploadEvidence,removeEvidence,readEvidence};
+ return {seed,snapshot,setCover,setAvatar,readAvatar,saveDayNote,createWork,createEvent,updateEvent,updateWork,batchWorks,review,grant,demand,completeDemand,returnDemandEvidence,importLegacy,uploadPoster,readPoster,removeRecordImage,uploadGameImage,readGameImage,uploadEventImage,readEventImage,uploadEvidence,removeEvidence,readEvidence};
 }
 module.exports={createService,date,participants};

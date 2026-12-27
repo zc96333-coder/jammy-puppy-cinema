@@ -54,6 +54,7 @@ function createApplication({repository,seed,env=process.env,metadata={}}){
     repository.meta('appearance:'+person,b.appearance);
     return json({appearance:b.appearance});
    }
+   if(method==='PATCH'&&u.pathname==='/api/cover')return json(service.setCover(b,person));
    const upload=u.pathname.match(/^\/api\/posters\/local\/([^/]+)$/);
    if(upload&&method==='POST')return json(service.uploadPoster(decodeURIComponent(upload[1]),b,person),201);
    const image=u.pathname.match(/^\/api\/posters\/local\/([^/]+)\/(puppy|jammy)\/([a-f0-9-]+)$/);

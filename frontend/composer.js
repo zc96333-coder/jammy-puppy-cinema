@@ -20,9 +20,33 @@ const LifeComposer=(()=>{
   if(date){draft.values.date=date;draft.values.dateIntent='dated';}render(document.querySelector('#schedule-plans'),true);
   document.querySelector('#schedule-plans')?.scrollIntoView?.({behavior:reducedMotion()?'auto':'smooth',block:'nearest'});
  }
+ document.addEventListener('keydown',advanceNameOnEnter);
+ function advanceNameOnEnter(event){
+  if(event.key!=='Enter'||event.isComposing||event.keyCode===229||event.defaultPrevented)return;
+  const field=event.target;
+  if(!field.matches?.('[data-composer-form] [data-composer-step="name"]:not([hidden]) input'))return;
+  const next=field.closest('section').querySelector('[data-composer="name-next"]');
+  if(!next)return;
+  event.preventDefault();
+  if(!event.repeat)next.click();
+ }
  const button=(action,label,value='')=>'<button type="button" data-composer="'+action+'" data-value="'+esc(value)+'">'+label+'</button>';
  const entryStep=kind=>kind==='punishment'?'punishment-action':['movie','other'].includes(kind)?'name':'work';
  const futurePlan=()=>draft.kind!=='punishment'&&(draft.values.date?draft.values.date>today():draft.values.dateIntent==='future');
+ function syncTimingReview(){
+  const review=document.querySelector('.composer-confirm .composer-review');
+  if(!review)return;
+  review.hidden=futurePlan();
+  review.querySelectorAll?.('input,textarea').forEach(input=>input.disabled=review.hidden);
+ }
+ function updateTiming(date,intent,status){
+  if(!draft||draft.saving)return;
+  draft.values.date=date;draft.values.dateIntent=date?'dated':intent||'unsure';
+  draft.timingChosen=true;quickDate=date;
+  if(status){draft.state=status;quickState=status;}
+  document.querySelector('#quick-date').value=date;
+  syncTimingReview();
+ }
  const timingLabel=()=>draft.values.date|| (draft.values.dateIntent==='future'?'未来':'暂不确定');
  const categoryHTML=()=>'<h3>做什么？</h3><div class="composer-category-list" role="group" aria-label="选择一种活动">'+
   ['movie','book','game','other','punishment'].map(kind=>
@@ -97,21 +121,16 @@ const LifeComposer=(()=>{
   if(step==='confirm'){
    const v=draft.values,w=state.works.find(w=>w.id===v.workId),title=w?.title||v.workTitle||v.title||'';
    const planned=futurePlan();
-   const review=document.querySelector('.composer-confirm .composer-review');
-   if(review){
-    review.hidden=planned;
-    review.querySelectorAll?.('input,textarea').forEach(input=>input.disabled=planned);
-   }
+   syncTimingReview();
    const series=draft.kind==='movie'&&isSeries(w?.type||v.type);
    if(!series)delete v.episode;
    const episode=series?episodeField(v.episode??nextEpisode(w?.id)):'';
    let summary='<strong class="composer-title">'+esc(draft.kind==='punishment'?(draft.action==='grant'?'获得机会':title):title)+'</strong>'+episode;
-   let timing=button('back',esc(timingLabel()),'date');
+   const timing=recordTiming(v.date,draft.kind==='punishment'?'':planned?'plan':draft.state,draft.action==='grant'?null:v.dateIntent,'');
    if(draft.kind==='punishment'){
     if(draft.action==='grant')summary+='<div class="composer-defaults">'+button('back',esc(v.owner)+' → '+(v.owner==='puppy'?'jammy':'puppy'),'owner')+button('back',esc(v.count)+' 次','count')+'</div>';
     else summary+='<div class="muted">'+esc(person)+' → '+(person==='puppy'?'jammy':'puppy')+'</div>';
-   }else if(planned)timing+='<span class="future-plan-label">想做</span>';
-   else timing+=button('back',draft.state==='plan'?'想做':'做了','state');
+   }
    if(['movie','book'].includes(draft.kind)&&!v.workId)summary+='<div class="composer-meta-summary">'+esc([v.year,v.director,draft.link?'已关联豆瓣':''].filter(Boolean).join(' · '))+'</div>'+button('back','补充资料','metadata');
    document.querySelector('#composer-summary').innerHTML=summary;
    document.querySelector('#composer-timing').innerHTML=timing;
@@ -321,5 +340,5 @@ const LifeComposer=(()=>{
   }finally{current.saving=false;form.querySelector('fieldset').disabled=false;}
  }
  function reset(){cancelPick();searchAbort?.abort();searchSequence++;draft=null;tab='plans';}
- return {isOpen,tabsHTML,capture,leave,reset,start,render,click,save,chooseSourceCandidate,payload,getDraft:()=>draft};
+ return {isOpen,tabsHTML,capture,leave,reset,start,render,click,save,chooseSourceCandidate,payload,updateTiming,getDraft:()=>draft};
 })();

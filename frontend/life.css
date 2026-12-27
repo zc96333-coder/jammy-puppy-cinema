@@ -357,20 +357,34 @@ dialog{border:1px solid #e4e4df;border-radius:10px;padding:0;max-width:650px;wid
 .visual-scroll.is-flying .node-titles{opacity:.2;transition:opacity .3s}
 .node-titles{transition:opacity .3s}
 @media(max-width:600px){
+ .visual-schedule-page #main{padding-top:4px}
  .visual-schedule :is(.visual-toolbar,.visual-scroll){margin-inline:clamp(10px,4.5vw,22px)}
- .visual-schedule .visual-toolbar{min-height:44px;margin-bottom:8px;padding-block:0}
+ .visual-schedule .visual-toolbar{min-height:40px;margin-bottom:4px;padding-block:0}
  .visual-schedule .visual-toolbar .current-date{top:auto}
  .visual-schedule .visual-toolbar .current-date strong{font-size:clamp(26px,8vw,32px)}
  .visual-schedule .visual-toolbar .visual-controls{width:auto}
  .visual-schedule .visual-toolbar .icon-control{width:44px;height:44px}
- .visual-schedule .visual-track{--axis-base:88px}
- .visual-schedule .visual-track[data-titles=true]:not([data-hide-titles=true]){
-  --axis-base:calc(122px + 62px * (var(--visual-zoom) - 1));
+ .visual-schedule .event-detail-space{margin-top:6px;padding-top:18px}
+ .visual-schedule .visual-track{
+  --axis-base:clamp(98px,calc(50svh - 128px),280px);
+  --axis-title-room:0px;
+  --axis-tail:74px;
+  --notes-edge:6px;
  }
- .visual-schedule .visual-track[data-titles=true][data-mobile-axis-empty=true]{
-  --axis-base:104px;--axis-title-room:0px;
+ .visual-schedule .visual-track:has(.past-note){--notes-edge:38px}
+ .visual-schedule .visual-track .node-titles{bottom:calc(100% + 4px)}
+ .visual-schedule .visual-track .node-titles>span{
+  font-size:11px;line-height:12px;letter-spacing:0;
+  max-height:max(0px,calc((var(--axis-base) - var(--notes-edge) - 22px) / var(--visual-zoom) - 34px));
+  text-overflow:clip;
  }
- .visual-schedule .visual-track .node-titles{bottom:calc(100% + 7px)}
+ .visual-schedule .visual-track .axis-date .axis-numeral{
+  top:calc(14px * var(--visual-zoom) + 10px);font-size:11px;line-height:14px;
+ }
+ .visual-schedule .visual-track .axis-month{top:calc(var(--axis-y) + 33px);height:22px}
+ .visual-schedule .visual-track .axis-month>span{line-height:18px}
+ .visual-schedule .visual-track .axis-year{top:calc(var(--axis-y) + 55px);height:18px}
+ .visual-schedule .visual-track .axis-year>span{line-height:18px;font-size:11px}
 }
 @media(max-width:375px){
  .visual-schedule .visual-toolbar .current-date{position:static;margin-inline:auto;transform:none}
@@ -484,7 +498,7 @@ dialog{border:1px solid #e4e4df;border-radius:10px;padding:0;max-width:650px;wid
  padding:0;border:0;background:transparent;font-size:20px;line-height:1.4;color:#23364e;font-weight:600
 }
 .composer-confirm .composer-defaults{margin:0;align-items:center;gap:8px}
-.composer-confirm .composer-defaults button{height:42px;border-radius:10px;background:white;padding:0 12px}
+.composer-confirm .composer-defaults>button{height:42px;border-radius:10px;background:white;padding:0 12px}
 
 .composer-panel:not([data-console]){background:#fff;border:1px solid #e5e7eb;border-radius:18px;box-shadow:none}
 #schedule-plans:has(>.composer-panel:not([data-console])){--composer-width:740px}
