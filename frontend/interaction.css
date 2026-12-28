@@ -1,0 +1,149 @@
+/* Interaction surfaces. Keep movement local to the control or the content it reveals. */
+:root{--glide:cubic-bezier(.22,1,.36,1);--settle:cubic-bezier(.2,.7,.25,1)}
+/* Date and progress are two independent decisions. Keep a single date on the wheel. */
+.record-timing:has(.record-states){
+ width:100%;container:timing / inline-size;justify-content:space-between;gap:6px 8px;
+}
+.record-timing .record-dates{gap:4px;align-items:center}
+.record-timing .record-dates .record-calendar-options{margin:0}
+.record-timing .record-dates>button,.record-timing .record-calendar-options summary{
+ min-height:40px;padding:0 3px;color:#757b87;font-size:13px;font-weight:500;
+ border:0;background:none;box-shadow:none;line-height:1.4
+}
+.record-timing .record-dates>button[data-record-choice]{width:auto;padding:0 8px 0 3px}
+.record-timing .record-dates>button[data-record-choice]::after{display:none}
+.record-timing .record-dates>button[data-record-date]{width:12ch;letter-spacing:.01em}
+.record-timing .record-dates>button[aria-pressed=true]{color:#20232a;font-weight:600}
+.record-timing .record-dates>button:is([data-record-choice],[data-record-date])::before{
+ content:"";position:absolute;inset:auto 4px 3px;height:2px;border-radius:1px;
+ background:#5876af;scale:0 1;opacity:0
+}
+.record-timing .record-dates>button[aria-pressed=true]::before{scale:1;opacity:1}
+.record-timing .record-dates>button[data-record-choice]::before{inset-inline:3px 8px}
+.record-timing .record-dates :is(button,summary):hover{color:#405b90}
+.record-timing .record-states{
+ position:relative;isolation:isolate;gap:0;padding:0;border-radius:0;background:none;
+}
+.record-timing .record-states::before{
+ content:"";position:absolute;z-index:-1;inset:3px auto 3px 0;width:50%;
+ background:#eaf0fc;border-radius:999px;pointer-events:none
+}
+.record-timing .record-states:has(input[value=done]:checked)::before{translate:100% 0;background:#e4f3eb}
+.record-timing .record-states label{display:block;flex:1}
+.record-timing .record-states label span{
+ display:flex;align-items:center;justify-content:center;gap:6px;min-width:66px;min-height:40px;
+ padding:0 8px;color:#737985;background:none;box-shadow:none;font-size:13px;font-weight:500;
+ border-radius:999px
+}
+.record-timing .record-states label input:checked+span{color:#345894;font-weight:600}
+.record-timing .record-states label input[value=done]:checked+span{color:#216846}
+.record-timing .record-states label span::before{
+ content:"";width:11px;height:11px;box-sizing:border-box;border:1.5px solid currentColor;border-radius:50%;
+}
+.record-timing .record-states input[value=done]+span::before{
+ width:10px;height:6px;border:solid currentColor;border-width:0 0 1.7px 1.7px;border-radius:0;
+ rotate:-45deg;translate:0 -1px
+}
+@container timing (max-width:350px){
+ .record-timing .record-dates{gap:0}
+ .record-timing .record-dates>button{font-size:12px}
+ .record-timing .record-states label span{min-width:53px;gap:4px;font-size:12px;padding:0 5px}
+}
+@container timing (max-width:292px){
+ .record-timing .record-dates>button[data-record-date]{width:80px;padding-inline:0}
+ .record-timing .record-dates>button[data-record-choice]{padding-inline:0 4px}
+ .record-timing .record-states label span{min-width:40px}
+ .record-timing .record-states label span::before{display:none}
+ .record-timing .record-calendar-options summary{width:24px}
+}
+@media(prefers-reduced-motion:no-preference){
+ .record-timing .record-states::before{transition:translate 270ms var(--glide),background-color 185ms ease-out}
+ .record-timing .record-dates>button::before{transition:scale 215ms var(--glide),opacity 150ms ease-out}
+ .record-timing .record-states label span,.record-timing .record-dates>button{transition:color 160ms ease-out}
+}
+.sidebar .account-dropdown,#sidebar-results:not([hidden]),.record-calendar-options>div{
+ border-color:#181e2a12;border-radius:14px;
+ box-shadow:0 2px 5px #11182708,0 12px 34px -8px #19203324;
+}
+.account-dropdown>button,.sidebar-result button{border-radius:9px}
+.library-table .cell-note:not([open]) summary.unclamped span{display:block;overflow:visible}
+.sidebar-result{align-items:center}
+.sidebar-result button:focus-visible,.sidebar-nav button:focus-visible{
+ outline:2px solid #536b9b;outline-offset:-2px
+}
+.stats-grid .stat-panel{border-radius:16px;box-shadow:0 2px 8px #1c243006}
+.stats-grid .stat-panel strong,.stats-bars .bar{font-variant-numeric:tabular-nums}
+.stats-grid .stat-panel strong{letter-spacing:-.045em;font-weight:600}
+.stats-bars{gap:clamp(3px,1.2vw,17px);padding-inline:3px}
+.stats-bars .bar{min-width:0;color:#676e7d;white-space:nowrap}
+.stats-bars .bar i{margin:8px auto;max-width:52px;border-radius:6px 6px 2px 2px;
+ background:linear-gradient(#9cafd5,#dbe5f5);transform-origin:50% 100%}
+.stats-bars .bar:hover i{background-color:#c4d4eb;filter:saturate(1.35) brightness(.95)}
+@media(max-width:500px){
+ .stats-bars .bar{font-size:10px}
+ .stats-grid{margin-bottom:22px}
+}
+@media(min-width:861px) and (prefers-reduced-motion:no-preference){
+ .sidebar-nav{position:relative;isolation:isolate;--row:42px;--gap:3px;gap:var(--gap)}
+ .sidebar-nav .sidebar-link{height:var(--row);background:transparent}
+ .sidebar-nav::before{
+  content:"";position:absolute;pointer-events:none;inset:0 0 auto;z-index:-1;
+  height:var(--row);border-radius:10px;background:#e9e8e4;opacity:0;
+  transform:translateY(calc(var(--sidebar-selection,0) * (var(--row) + var(--gap))));
+  transition:transform 315ms var(--glide),opacity 140ms ease-out;
+ }
+ .sidebar-nav:has(.sidebar-link.active)::before{opacity:1}
+ .sidebar-nav .sidebar-link:not(.active):hover{background:#24263309}
+ .sidebar-nav .sidebar-link svg{transition:scale 220ms var(--glide)}
+ .sidebar-nav .sidebar-link:active svg{scale:.9}
+ .sidebar-nav .sidebar-link:active#year-gift svg{scale:1}
+ .sidebar-nav .sidebar-views{
+  overflow:clip;max-height:110px;opacity:1;align-content:start;
+  transition:max-height 260ms var(--glide),opacity 160ms ease-out,margin 240ms var(--glide),display 260ms allow-discrete;
+ }
+ .sidebar-nav .sidebar-views[hidden]{max-height:0;opacity:0;margin-block:0;pointer-events:none}
+ @starting-style{.sidebar-nav .sidebar-views:not([hidden]){max-height:0;opacity:0;margin-block:0}}
+}
+@media(prefers-reduced-motion:no-preference){
+ .daily-group .activity-row,.sidebar-result button,.sidebar-views button,.account-dropdown>button,.sidebar-link,
+ .record-calendar-options button,.demand-card footer button{
+  transition:background-color 155ms ease-out,color 135ms ease-out;
+ }
+ .stats-bars .bar i{transition:filter 180ms ease}
+ .daily-group .activity-arrow{transition:transform 235ms var(--glide)}
+ .daily-group .activity-row:is(:hover,[aria-expanded=true]){background-color:#566ba00a}
+ .evidence-thumb .thumb-open img{transition:scale 245ms var(--glide)}
+ .evidence-thumb .thumb-open:active img{scale:.95}
+ @supports selector(details::details-content){
+  :is(.account-menu,.record-calendar-options)::details-content{
+   transition:opacity 110ms ease-out,content-visibility 110ms allow-discrete
+  }
+  :is(.account-menu,.record-calendar-options):not([open])::details-content{
+   opacity:0;pointer-events:none
+  }
+ }
+ .sidebar .account-dropdown{transform-origin:bottom left}
+ #sidebar-results{transform-origin:top left}
+ .record-calendar-options>div{transform-origin:bottom center}
+ .account-menu[open] .account-dropdown,#sidebar-results:not([hidden]),
+ .record-calendar-options[open]>div,.column-anchor .column-menu{
+  animation:menu-arrive 215ms var(--glide) both
+ }
+ .column-anchor .column-menu{transform-origin:top right}
+ @keyframes menu-arrive{
+  from{opacity:0;scale:.97}
+  to{opacity:1;scale:1}
+ }
+ /* Native close, focus and Escape remain synchronous. The top layer paints the exit. */
+ @supports (transition-behavior:allow-discrete) and (overlay:auto){
+  #modal:not([open]){
+   opacity:0;translate:0 5px;scale:.987;pointer-events:none;
+   transition:opacity 125ms ease-in,translate 145ms ease-in,scale 145ms ease-in,
+    display 145ms allow-discrete,overlay 145ms allow-discrete
+  }
+  #modal::backdrop{transition:background-color 170ms ease-out,display 170ms allow-discrete,overlay 170ms allow-discrete}
+  #modal:not([open])::backdrop{background-color:transparent;pointer-events:none}
+  @starting-style{#modal[open]::backdrop{background-color:transparent}}
+ }
+}
+@media(max-width:860px){.sidebar .account-dropdown{transform-origin:top right}}

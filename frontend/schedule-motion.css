@@ -1,0 +1,19 @@
+/* Keep the fold, arrow and plan parcel on their existing animation tracks. */
+@media (prefers-reduced-motion: no-preference) {
+  .visual-schedule .activity-entry,
+  .visual-schedule .pinned-heading button,
+  .visual-schedule .schedule-plan:not(.is-plan-folding, .is-plan-dragging),
+  .visual-schedule .plan-date-edit,
+  .visual-schedule .plan-done {
+    transition: background-color 155ms ease-out, color 155ms ease-out, border-color 155ms ease-out;
+  }
+
+  .visual-schedule :is(.plan-date-edit, .plan-done) svg {
+    transition: scale 180ms cubic-bezier(.22,.75,.22,1);
+  }
+
+  .visual-schedule :is(.plan-date-edit, .plan-done):active svg {
+    scale: .88;
+    transition-duration: 75ms;
+  }
+}

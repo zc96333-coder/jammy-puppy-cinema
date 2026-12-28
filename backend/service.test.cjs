@@ -241,8 +241,12 @@ test('cover changes keep all photos, validate ownership and reject stale choices
  const first=s.uploadPoster(id,{version:original.version,jpeg},'puppy');
  const second=s.uploadPoster(id,{version:first.version,jpeg},'puppy');
  const pick={kind:'poster',id,imageId:first.posters.puppy.url,version:second.version};
- assert.throws(()=>s.setCover(pick,'jammy'),/海报不存在/);
- const saved=s.setCover(pick,'puppy');
+ const shared=s.setCover(pick,'jammy');
+ assert.equal(shared.sharedCovers.default,pick.imageId);
+ assert.equal(shared.posters.puppy.url,second.posters.puppy.url);
+ assert.throws(()=>s.updateWork(id,{version:shared.version,removePosterUrl:pick.imageId},'jammy'),/海报不存在/);
+ assert.throws(()=>s.setCover({...pick,version:shared.version,imageId:'missing'},'jammy'),/海报不存在/);
+ const saved=s.setCover({...pick,version:shared.version},'puppy');
  assert.equal(saved.posters.puppy.url,pick.imageId);
  assert.equal(saved.posterHistory.puppy[0].url,second.posters.puppy.url);
  assert.throws(()=>s.setCover(pick,'puppy'),/更新/);
@@ -259,4 +263,17 @@ test('cover changes keep all photos, validate ownership and reject stale choices
   s.setCover({kind:game?'game':'event',id:record.id,imageId:photos[1],version:record.version},'puppy');
   assert.deepEqual(read()[game?'gameImages':'images'].map(i=>i.id),[photos[1],photos[0]]);
  }
+});
+
+test('legacy poster ties have one stable read-only default and retain both sets of files',t=>{
+ const {s,repo}=setup(t),id='film-1',work=repo.get('works',id);
+ const posters={puppy:{url:'a'},jammy:{url:'b'}};
+ const episodePosters={puppy:{6:'a'},jammy:{6:'b',7:'b'}};
+ const old=repo.put('works',id,{...work,posters,episodePosters},work.version);
+ for(const viewer of ['puppy','jammy']){
+  const item=s.snapshot(viewer).works.find(w=>w.id===id);
+  assert.deepEqual(item.sharedCovers,{default:'a',6:'a',7:'b'});
+  assert.deepEqual(item.posters,posters);
+ }
+ assert.deepEqual(repo.get('works',id),old);
 });

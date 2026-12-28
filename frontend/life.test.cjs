@@ -10,20 +10,23 @@ test('episode poster stars persist independently across board, editor and picker
  const a=upload(6).episodePosters.puppy[6],b=upload(7).episodePosters.puppy[7];
  const other=upload(6,'jammy').episodePosters.jammy[6];
  const pick=(episode,imageId)=>w=s.setCover({kind:'poster',id,episode,imageId,version:w.version},'puppy');
- assert.throws(()=>pick(6,other),/海报不存在/);
+ pick(6,other);
+ assert.equal(w.sharedCovers[6],other);
  assert.throws(()=>pick(-1,b),/集数/);
  for(const url of [b,base,a]){
   pick(6,url);
   h.context.series=s.snapshot('puppy').works.find(x=>x.id===id);
   for(const [episode,expected] of [[6,url],[7,b],[8,base]]){
    h.context.view={...h.context.series,episode,session:{id:'session',episode}};
+   assert.equal(h.run('galleryImages(view)[0]'),expected);
+   assert.equal(h.run('galleryImages(view).length'),4);
    assert.ok(h.run('moviePosterCard(view)').includes('src="'+expected+'"'));
    assert.ok(h.run('workHeading(series,view.session)').includes('src="'+expected+'"'));
    const thumbs=h.run('posterThumbnails(series,view.episode)');
    assert.equal(thumbs.match(/aria-pressed="true"/g)?.length,1);
    assert.ok(thumbs.split('<span class="record-thumb">').find(x=>x.includes('aria-pressed="true"')).includes(expected));
   }
-  assert.equal(h.run("personPoster(series,'jammy',6).url"),other);
+  assert.equal(h.run("personPoster(series,'jammy',6).url"),url);
  }
  w=s.updateWork(id,{version:w.version,removePosterUrl:a},'puppy');
  assert.equal(w.episodePosters.puppy[6],undefined);
@@ -222,8 +225,8 @@ test('rating bars use proportional fills and keep blank distinct from zero',t=>{
 test('partner card starts on its cover and never exposes server-redacted review fields',t=>{const h=harness(t);h.context.secretWork={reviews:{jammy:{hidden:true,score:9.9,note:'PRIVATE_NOTE'}}};const html=h.run("partnerReviewCard(secretWork,'jammy')");assert.match(html,/review-cover/);assert.match(html,/review-front" aria-hidden="true" inert/);assert.match(html,/点击翻面/);assert.doesNotMatch(html,/PRIVATE_NOTE|9.9/);assert.match(html,/待揭晓/);});
 test('partner flip toggles its faces and keyboard accessibility in both directions',t=>{const h=harness(t);let flipped=false;const control={setAttribute(){},focus(){}},front={inert:true,setAttribute(){},querySelector(){return control;}},cover={inert:false,setAttribute(){},querySelector(){return control;}},card={classList:{toggle(){flipped=!flipped;return flipped;}},querySelector(s){return s==='.review-front'?front:cover;}};h.context.flipButton={closest(){return card;}};h.run("pinnedDay='2026-10-07';flipPartnerReview(flipButton)");assert.equal(flipped,true);assert.equal(front.inert,false);assert.equal(cover.inert,true);h.run('flipPartnerReview(flipButton)');assert.equal(flipped,false);assert.equal(front.inert,true);assert.equal(cover.inert,false);});
 test('month band centers its middle day without changing zoom, including leap February',t=>{const h=harness(t),seen=[];h.context.captureDate=date=>seen.push(date);h.run('centerAxisDate=captureDate;visualScale=72');h.run("centerAxisMonth('2026-10');centerAxisMonth('2026-09');centerAxisMonth('2028-02');centerAxisMonth('2026-13')");assert.deepEqual(seen,['2026-10-16','2026-09-15','2028-02-15']);assert.equal(h.run('visualScale'),72);h.run('renderSchedule()');assert.match(h.main(),/<button type="button" class="axis-month/);assert.match(h.main(),/点击居中显示本月/);});
-test('poster is present on the partner card cover and in the poster view',t=>{const h=harness(t),work=h.service.snapshot('puppy').works.find(w=>w.id==='film-9');const poster={url:'https://img2.doubanio.com/view/photo/s_ratio_poster/public/p1910899751.jpg',sourceUrl:'https://movie.douban.com/subject/1291818/',label:'饮食男女',source:'豆瓣公开海报'};h.service.updateWork(work.id,{version:work.version,poster},'jammy');h.context.updated=h.service.snapshot('puppy');h.run('state=updated');const detail=h.run("simpleMovieDetail(state.works.find(w=>w.id==='film-9'))");assert.equal((detail.match(/class="review-poster"/g)||[]).length,1);assert.match(detail,/review-cover"><img class="review-poster"/);assert.doesNotMatch(detail,/own-review"><img|review-front"[^>]*><img/);assert.match(detail,/data-poster-picker="film-9"/);h.run("page='movie';renderLibrary()");assert.match(h.main(),/画廊/);assert.doesNotMatch(h.main(),/p1910899751[.]jpg|<th>海报</);h.run("page='movie/posters';render()");assert.match(h.main(),/movie-poster-gallery[^]*p1910899751[.]jpg/);h.run("page='movie/board';render()");assert.match(h.main(),/data-movie-status="done"[^]*p1910899751[.]jpg/);const wanted=h.service.createWork({kind:'movie',title:'想看的测试片'},'puppy');h.service.updateWork(wanted.id,{version:wanted.version,poster},'jammy');h.context.updated=h.service.snapshot('puppy');h.run('state=updated;render()');const want=h.main().split('data-movie-status="want"')[1].split('</section>')[0];assert.match(want,/movie-watchlist[^]*想看的测试片/);assert.doesNotMatch(want,/<img/);assert.match(h.run("hallPoster(state.works.find(w=>w.id==='film-9'),'jammy')"),/p1910899751.jpg/);});
-test('puppy selected poster does not show on jammy cover, but shows on puppy cover to jammy',t=>{const h=harness(t);h.context.posterWork={title:'电影',reviews:{puppy:{score:null},jammy:{score:null}},posters:{puppy:{url:'https://media.themoviedb.org/t/p/w188/a.jpg'}}};let html=h.run("person='puppy';simpleMovieDetail(posterWork)");assert.doesNotMatch(html,/class="review-poster"/);html=h.run("person='jammy';simpleMovieDetail(posterWork)");assert.match(html,/review-cover"><img class="review-poster"/);h.context.oldWork={...h.context.posterWork,posters:undefined,poster:h.context.posterWork.posters.puppy};html=h.run("simpleMovieDetail(oldWork)");assert.doesNotMatch(html,/class="review-poster"/);});
+test('poster is present on the partner card cover and in the poster view',t=>{const h=harness(t),work=h.service.snapshot('puppy').works.find(w=>w.id==='film-9');const poster={url:'https://img2.doubanio.com/view/photo/s_ratio_poster/public/p1910899751.jpg',sourceUrl:'https://movie.douban.com/subject/1291818/',label:'饮食男女',source:'豆瓣公开海报'};h.service.updateWork(work.id,{version:work.version,poster},'jammy');h.context.updated=h.service.snapshot('puppy');h.run('state=updated');const detail=h.run("simpleMovieDetail(state.works.find(w=>w.id==='film-9'))");assert.equal((detail.match(/class="review-poster"/g)||[]).length,1);assert.match(detail,/review-cover"><img class="review-poster"/);assert.doesNotMatch(detail,/own-review"><img|review-front"[^>]*><img/);assert.match(detail,/data-poster-picker="film-9"/);h.run("page='movie';renderLibrary()");assert.match(h.main(),/画廊/);assert.doesNotMatch(h.main(),/p1910899751[.]jpg|<th>海报</);h.run("page='movie/posters';render()");assert.match(h.main(),/film-viewer[^]*p1910899751[.]jpg/);h.run("page='movie/board';render()");assert.match(h.main(),/data-movie-status="done"[^]*p1910899751[.]jpg/);const wanted=h.service.createWork({kind:'movie',title:'想看的测试片'},'puppy');h.service.updateWork(wanted.id,{version:wanted.version,poster},'jammy');h.context.updated=h.service.snapshot('puppy');h.run('state=updated;render()');const want=h.main().split('data-movie-status="want"')[1].split('</section>')[0];assert.match(want,/movie-watchlist[^]*想看的测试片/);assert.doesNotMatch(want,/<img/);assert.match(h.run("hallPoster(state.works.find(w=>w.id==='film-9'),'jammy')"),/p1910899751.jpg/);});
+test('both viewers see the same poster on the partner review card',t=>{const h=harness(t);h.context.posterWork={title:'电影',reviews:{puppy:{score:null},jammy:{score:null}},posters:{puppy:{url:'https://media.themoviedb.org/t/p/w188/a.jpg'}}};let html=h.run("person='puppy';simpleMovieDetail(posterWork)");assert.match(html,/class="review-poster"/);html=h.run("person='jammy';simpleMovieDetail(posterWork)");assert.match(html,/review-cover"><img class="review-poster"/);h.context.oldWork={...h.context.posterWork,posters:undefined,poster:h.context.posterWork.posters.puppy};html=h.run("simpleMovieDetail(oldWork)");assert.doesNotMatch(html,/class="review-poster"/);});
 test('recycling preserves the absolute center, active drag and pinned lower editor',t=>{
  const h=harness(t),T=require('./timeline-engine.js');
  const scroll={scrollLeft:150,clientWidth:600},track={dataset:{start:'2026-10-01',days:'120'},style:{},innerHTML:''};
@@ -1188,6 +1191,9 @@ test('movie table splits numbered episodes and writes the exact session review',
  assert.match(board[0],new RegExp('data-work-session="'+seven.id+'"[^]*第7集'));
  assert.doesNotMatch(board[0],/8\.5分|10\.0分/);
  assert.match(board[1],new RegExp('data-work-session="'+eight.id+'"[^]*第8集[^]*8\\.5分'));
+ h.run("page='movie/posters';renderMovieCards()");
+ assert.match(h.main(),/data-film-index[^]*第7集[^]*data-film-index[^]*第8集/);
+ h.run("page='movie/board'");
  h.context.row8=rows[1];
  const dates=h.run("libraryCell(row8,'dates')");
  assert.match(dates,/12-15/);
@@ -1658,4 +1664,76 @@ test('annual statistics and the Christmas gift stay independent',t=>{
  assert.equal(opened,1);
  assert.equal(h.run('page'),'stats');
  assert.equal(h.main(),stats);
+});
+
+test('review text reverses mid-fold and returns to native clamping',t=>{
+ const h=harness(t),details={open:false},animations=[],classes=new Set();
+ let prevent=0;
+ const summary={parentElement:details,
+  getBoundingClientRect(){return {height:details.open||classes.has('unclamped')?112:39}},
+  classList:{add:k=>classes.add(k),remove:k=>classes.delete(k)},
+  animate(frames){const a={frames,cancel(){this.cancelled=true}};animations.push(a);return a}
+ };
+ h.context.window.matchMedia=()=>({matches:false});
+ h.context.requestAnimationFrame=()=>{};
+ h.context.noteEvent={target:{closest:()=>summary},preventDefault(){prevent++}};
+ const toggle=()=>h.run('toggleReviewText(noteEvent)');
+ toggle();toggle();
+ assert.equal(animations[0].cancelled,true);
+ assert.equal(animations[1].frames[1].height,'39px');
+ animations[0].oncancel();
+ assert.equal(classes.has('unclamped'),true);
+ animations[1].onfinish();
+ assert.equal(classes.size,0);
+ assert.equal(details.open,false);
+ h.context.window.matchMedia=()=>({matches:true});
+ toggle();
+ assert.equal(prevent,2);
+});
+
+test('annual chart keeps busy months proportional and empty months visible',t=>{
+ const h=harness(t);
+ const year=new Date().getFullYear();
+ h.context.sample=Array.from({length:60},(_,i)=>({kind:'other',state:'done',date:year+(i<40?'-01-01':'-02-01')}));
+ h.run("state={...state,events:sample};page='stats';renderStats()");
+ const heights=Array.from(h.main().matchAll(/<i style="height:(\d+)px"/g),m=>Number(m[1]));
+ assert.equal(heights.length,12);
+ assert.deepEqual(heights.slice(0,3),[128,64,2]);
+});
+
+test('shared posters use both galleries, keep episodes separate and never transfer deletion rights',t=>{
+ const h=harness(t),s=h.service,id='film-1';
+ const movie=owner=>s.snapshot(owner).works.find(w=>w.id===id);
+ const jpeg=Buffer.from([255,216,255,224,255,217]).toString('base64');
+ const upload=owner=>s.uploadPoster(id,{version:movie(owner).version,jpeg},owner).posters[owner].url;
+ const pick=(owner,url,episode)=>s.setCover({kind:'poster',id,version:movie(owner).version,imageId:url,episode},owner);
+ const a=upload('puppy'),b=upload('jammy'),c=upload('jammy');
+ const before=movie('puppy').reviews;
+ pick('jammy',a);
+ pick('puppy',b,6);
+ pick('puppy',c,7);
+ for(const who of ['puppy','jammy']){
+  h.context.item=movie(who);
+  h.context.who=who;
+  h.run('person=who');
+  const thumbs=h.run('posterThumbnails(item,6)');
+  assert.equal(thumbs.match(/class="record-thumb"/g).length,3);
+  assert.equal(thumbs.match(/data-remove-poster=/g).length,who==='puppy'?1:2);
+  assert.equal(thumbs.match(/aria-pressed="true"/g).length,1);
+  assert.equal(h.run('personPoster(item).url'),a);
+  assert.equal(h.run('personPoster(item,who,6).url'),b);
+  assert.equal(h.run('personPoster(item,who,7).url'),c);
+  assert.ok(h.run('workHeading(item,{episode:6})').includes(b));
+  assert.ok(h.run('moviePosterCard({...item,episode:7})').includes(c));
+ }
+ pick('jammy',a,6);
+ assert.equal(movie('puppy').sharedCovers[6],a);
+ assert.throws(()=>s.updateWork(id,{version:movie('jammy').version,removePosterUrl:a},'jammy'),/海报不存在/);
+ s.updateWork(id,{version:movie('puppy').version,removePosterUrl:a},'puppy');
+ const current=movie('puppy');
+ assert.equal(current.sharedCovers.default,c);
+ assert.equal(current.sharedCovers[6],undefined);
+ assert.equal(current.sharedCovers[7],c);
+ assert.deepEqual(current.reviews,before);
+ assert.deepEqual(current.sharedCovers,movie('jammy').sharedCovers);
 });

@@ -1,0 +1,55 @@
+@media (prefers-reduced-motion: no-preference) {
+  #main [data-library-filter],
+  #main .movie-watchlist button {
+    transition: background-color 160ms ease-out, color 160ms ease-out, border-color 160ms ease-out;
+  }
+}
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  #main :is(.movie-poster-cover, .game-moment-images button) img {
+    transition: scale 260ms cubic-bezier(.22, 1, .36, 1);
+  }
+  #main .movie-poster-card:not([aria-busy=true]):is(:hover, :focus-visible) .movie-poster-cover img,
+  #main .game-moment-images button:is(:hover, :focus-visible) img {
+    scale: 1.025;
+  }
+}
+
+/* Gallery: one complete image, separate work and photo navigation. */
+.movie-card-view.film-viewer{display:grid;grid-template-columns:clamp(196px,20%,280px) minmax(0,1fr);height:max(390px,calc(100dvh - 116px));padding:0;gap:14px}
+.film-viewer nav,.film-strip,.film-slides{overflow:auto;scrollbar-width:none}
+.film-viewer nav{padding:8px;min-height:0;overscroll-behavior:contain}
+.film-viewer button{display:flex;align-items:center;border:0;background:transparent;color:inherit;min-width:0;padding:0;box-shadow:none}
+.film-viewer nav button{width:100%;padding:7px 9px;gap:10px;text-align:left;border-radius:10px;font-size:13px;transition:background-color .18s}
+.film-viewer nav button:hover{background:#8086900e}
+.film-viewer nav button[aria-current]{background:#80869020;font-weight:600}
+.film-viewer nav :is(img,svg){flex:none;width:29px;height:40px;object-fit:cover;border-radius:4px}
+.film-viewer nav svg{padding:5px;opacity:.55}
+.film-viewer nav span,.film-viewer footer>button{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.film-viewer nav small{margin-left:auto;flex:none;font-size:12px;color:var(--muted)}
+.film-viewer section{min-height:0;min-width:0;display:grid;grid-template-rows:minmax(0,1fr) 68px;padding:12px 12px 0 0}
+.film-slides,.film-strip{display:flex;align-items:stretch;overscroll-behavior-x:contain}
+.film-slides{scroll-snap-type:x mandatory;background:#868e9b0c;border-radius:12px;overflow-y:hidden}
+.film-slides button{flex:0 0 100%;height:100%;scroll-snap-align:center;justify-content:center;gap:8px;color:var(--muted);outline-offset:-4px}
+.film-slides img{width:100%;height:100%;object-fit:contain}
+.film-viewer footer{display:flex;align-items:center;justify-content:center;gap:20px;min-width:0}
+.film-viewer footer>button{display:block;font-size:15px;font-weight:600}
+.film-strip{flex:none;max-width:55%;gap:7px;padding:4px}
+.film-strip button{flex:none;opacity:.54;transition:opacity .18s;border-radius:5px}
+.film-strip button:is(:hover,[aria-current]){opacity:1}
+.film-strip button[aria-current]{outline:1.5px solid currentColor;outline-offset:2px}
+.film-strip img{width:34px;height:44px;object-fit:cover;border-radius:inherit}
+@media(max-width:740px){
+ .movie-card-view.film-viewer{grid-template-columns:100%;grid-template-rows:auto minmax(0,1fr);gap:0;height:max(330px,calc(100svh - 122px))}
+ .film-viewer nav{display:flex;gap:4px;overflow-y:hidden}
+ .film-viewer nav button{flex:none;width:auto;max-width:75%;padding:5px 8px;gap:6px}
+ .film-viewer nav :is(img,svg){width:22px;height:30px}
+ .film-viewer section{padding:0 8px;grid-template-rows:minmax(0,1fr) 62px}
+ .film-viewer footer{gap:10px}
+ .film-viewer footer>button{font-size:13px}
+}
+#preview:not(:empty) ~ #main .film-viewer{height:max(330px,calc(100dvh - 136px))}
+@media(max-width:740px){
+ #preview:not(:empty) ~ #main .film-viewer{height:max(330px,calc(100svh - 166px))}
+ .film-viewer footer{justify-content:space-between}
+ .film-strip{max-width:51%}
+}

@@ -37,17 +37,42 @@ function createService(repo){
   const map=w.episodePosters||{};
   return {...map,[owner]:{...map[owner],[episode]:url}};
  }
+ // Old records have no selection timestamp. Resolve ties once, without moving files
+ // between owners. A shared choice is just a reference into the existing gallery.
+ function sharedCovers(w){
+  const choices=w.sharedCovers||{...w.episodePosters?.jammy,...w.episodePosters?.puppy};
+  const available=new Set();
+  for(const owner of people){
+   for(const p of [...(w.posterHistory?.[owner]||[]),w.posters?.[owner]]){
+    if(p)available.add(posterView(w.id,owner,p).url);
+   }
+  }
+  const covers=Object.fromEntries(Object.entries(choices).filter(([,url])=>available.has(url)));
+  if(!covers.default&&available.size){
+   const owner=people.find(p=>w.posters?.[p]);
+   covers.default=owner?posterView(w.id,owner,w.posters[owner]).url:available.values().next().value;
+  }
+  return covers;
+ }
  function addPoster(w,owner,value,episode){
-  if(!episode)return {...w,posterHistory:preservePoster(w,owner),posters:{...w.posters,[owner]:value}};
+  const covers=sharedCovers(w);
+  if(!value){
+   const next={...w,posters:{...w.posters,[owner]:null},sharedCovers:covers};
+   next.sharedCovers=sharedCovers(next);
+   return next;
+  }
+  const url=posterView(w.id,owner,value).url;
+  if(!episode)return {...w,posterHistory:preservePoster(w,owner),posters:{...w.posters,[owner]:value},sharedCovers:{...covers,default:url}};
   // Keep the series default stable when adding art for a single episode.
   const next=w.posters?.[owner]
    ?{...w,posterHistory:{...w.posterHistory,[owner]:[...(w.posterHistory?.[owner]||[]),value]}}
    :{...w,posters:{...w.posters,[owner]:value}};
-  next.episodePosters=episodeSelection(w,owner,episode,posterView(w.id,owner,value).url);
+  next.episodePosters=episodeSelection(w,owner,episode,url);
+  next.sharedCovers={...covers,default:covers.default||url,[episode]:url};
   return next;
  }
  function publicWork(w){
-  if(w.kind==='movie')w={...w,type:normalizeFilmFormat(w.type),status:w.status==='active'?'want':w.status};
+  if(w.kind==='movie')w={...w,sharedCovers:sharedCovers(w),type:normalizeFilmFormat(w.type),status:w.status==='active'?'want':w.status};
   if(w.kind==='game')return {...w,gameImages:(w.gameImages||[]).map(image=>gameImageView(w.id,image))};
   if(w.posterHistory)w={...w,posterHistory:Object.fromEntries(Object.entries(w.posterHistory).map(([owner,list])=>[owner,list.map(item=>posterView(w.id,owner,item))]))};
   if(!Object.values(w.posters||{}).some(value=>value?.uploadId))return w;
@@ -154,15 +179,20 @@ function createService(repo){
   if(kind==='poster'){
    const w=work(id);
    if(w.deleted||w.kind!=='movie')fail('影视作品不存在。',404);
-   const photos=[...(w.posterHistory?.[person]||[]),w.posters?.[person]].filter(Boolean);
-   const index=photos.findIndex(photo=>posterView(id,person,photo).url===imageId);
-   if(index<0)fail('海报不存在。',404);
+   const owner=people.find(p=>[...(w.posterHistory?.[p]||[]),w.posters?.[p]].some(photo=>photo&&posterView(id,p,photo).url===imageId));
+   if(!owner)fail('海报不存在。',404);
    const number=episodeNumber(episode,w.kind);
-   if(number)return publicWork(repo.put('works',id,{...w,episodePosters:episodeSelection(w,person,number,imageId)},version));
-   const [selected]=photos.splice(index,1);
-   const posters={...w.posters,[person]:selected};
-   const posterHistory={...w.posterHistory,[person]:photos};
-   return publicWork(repo.put('works',id,{...w,posters,posterHistory},version));
+   const next={...w,sharedCovers:{...sharedCovers(w),[number||'default']:imageId}};
+   if(owner===person){
+    if(number)next.episodePosters=episodeSelection(w,person,number,imageId);
+    else{
+     const photos=[...(w.posterHistory?.[person]||[]),w.posters?.[person]].filter(Boolean);
+     const [selected]=photos.splice(photos.findIndex(photo=>posterView(id,person,photo).url===imageId),1);
+     next.posters={...w.posters,[person]:selected};
+     next.posterHistory={...w.posterHistory,[person]:photos};
+    }
+   }
+   return publicWork(repo.put('works',id,next,version));
   }
   let record,field,bucket;
   if(kind==='game'){
@@ -311,6 +341,7 @@ function createService(repo){
  next.posterHistory={...w.posterHistory,[person]:all};
  if(w.episodePosters?.[person])next.episodePosters={...w.episodePosters,[person]:Object.fromEntries(
   Object.entries(w.episodePosters[person]).filter(([,url])=>url!==input.removePosterUrl))};
+ next.sharedCovers=sharedCovers(next);
  const saved=repo.put('works',id,next,input.version);discardPoster(removed);return publicWork(saved);
  }if(input.poster!==undefined){if(w.kind!=='movie')fail('海报仅用于电影。');member(person);Object.assign(next,addPoster(next,person,poster(input.poster),input.poster?episodeNumber(input.episode,w.kind):null));}const saved=repo.put('works',id,next,input.version);if(input.poster===null)discardPoster(w.posters?.[person]);return publicWork(saved);}
  function review(id,input,person){work(id);member(person);let score=input.score;if(score===''||score===null)score=null;else{score=Number(score);if(!Number.isFinite(score)||score<0||score>10||Math.abs(score*10-Math.round(score*10))>1e-8)fail('评分为 0–10 分，精确到 0.1。');}const note=text(input.note,2000),submitted=!!input.submitted;if(submitted&&!note)fail('请填写感想。');
